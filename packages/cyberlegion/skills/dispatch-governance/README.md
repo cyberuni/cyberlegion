@@ -11,6 +11,9 @@ in-session on a dispatch intent, and by the `headless-legate` agent when there i
 
 ## What it does
 
+- Holds brief `B` to five parts (goal, a pass-or-fail done check, proof, what is known,
+  constraints) with no how; a cause or method in the request goes in as a hypothesis to test.
+  The brief asks for the result as a summary plus a pointer (PR URL, file path), not raw output.
 - Resolves the target agent definition's `warm`/`interactive` tags (`cyberlegion agent resolve`).
 - Probes the environment for a multiplexer (`cyberlegion mux doctor`).
 - Picks exactly one of three strategies — **channel** (warm peer: `unit spawn` + `mail await`),

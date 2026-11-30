@@ -164,6 +164,7 @@ switch once one is picked; structured verdict-schema validation of the result (d
 
 | Behavior | Trigger | Outcome |
 |---|---|---|
+| **write the brief** | any dispatch intent reaches this node | brief `B` states the goal, a pass-or-fail done check, the proof, what is known, and the constraints, and leaves out the how ([0011](https://cyber-uni.github.io/decisions/0011-goals-and-done-checks-are-settled/)); a cause or method in the request goes under what is known as a hypothesis to test; with no pass-or-fail done check, the Legate asks for one (headless: `needsInput`) instead of inventing it |
 | **resolve tags + environment** | any dispatch intent reaches this node | `agent resolve <R>` reads `warm`/`interactive`; `mux doctor` reads multiplexer presence |
 | **resolve by definition path** | a dispatch intent carries an agent definition file path | `agent resolve --file <P>` replaces the by-name lookup, and a channel spawn passes `--agent-file <P>` instead of `--agent <R>` |
 | **pick channel** | `warm` + `interactive` + a multiplexer is present | compose `unit spawn --agent R --brief-file B --at <placement>` then `mail await --thread <t>` — a warm peer that can converse and mail back over rounds |
@@ -173,7 +174,7 @@ switch once one is picked; structured verdict-schema validation of the result (d
 | **reject an unroutable def** | `interactive` set but `warm` unset (`false`) | **fail loud** naming the def + the contradictory tags — an `interactive` role must be `warm`, a cold one-shot must not be `interactive`; never swept into **subagent**, never a `needsInput` (a malformed def is an author bug) |
 | **choose the channel wake sub-mode** | channel was picked | bounded await (A-loop) by default; A-prime when a Claude-Code background task is observable; doorbell (B, `unit nudge` + `mail await`) only behind a **verified** mux; never a doorbell when mux is `none` |
 | **fan out N briefs (headless only)** | `headless-legate` receives a batch of briefs | resolves and runs each independently; subagent dispatches may run concurrently, channel dispatches are capped by the environment's multiplexer |
-| **report the result uniformly** | any strategy completes | returns a `DispatchResult` (`strategy`, `id`, `verdict`, `result`, `needsInput`) the caller handles the same way regardless of strategy |
+| **report the result uniformly** | any strategy completes | returns a `DispatchResult` (`strategy`, `id`, `verdict`, `result`, `needsInput`) the caller handles the same way regardless of strategy; `result` holds the unit's summary plus a pointer to the proof (PR URL, file path), not raw output |
 | **cold one-shot takes no mid-run message** | a judge or grader is realized via the subagent path | nothing reaches it between brief and Task-result — its independence is the reason the ban holds here |
 | **an owner may message its own unit mid-turn** | an owned unit is realized as a subagent and its owner needs to change its course | the owner's mid-turn message lands as a turn in the unit's session and is an **order**; a non-owner acquires no such channel |
 | **authority attenuates across the hop** | a mid-turn message from the owner carries a decision of the user-channel holder | the mid-turn path adds no rule of its own here — it is the ownership-chain case, so `relay-governance`'s request-answering rule, attenuation, and limits govern it; the owner passes on no more than it holds |
@@ -195,13 +196,16 @@ contracts this node also covers — `subagent-backend-governance`'s mid-turn rul
 
 ### 1 — Strategy resolution
 
-*Entered by:* resolve tags + environment · pick channel · pick run-inline (attended) ·
+*Entered by:* write the brief · resolve tags + environment · pick channel · pick run-inline (attended) ·
 run-inline has no seat (headless) · pick subagent · reject an unroutable def ·
 the `subagent | channel` seam
 
 ```mermaid
 graph TD
   INTENT[dispatch intent: role R, brief B, verdict schema V] --> PROBE{probe both, decide neither}
+  INTENT --> BRIEF[brief B: goal, done check, proof, known, constraints; no how]
+  BRIEF -->|the request names a cause or method| HYP[recorded under known as a hypothesis to test, not an order]
+  BRIEF -->|no done check that can pass or fail| NOCHECK[ask for one, or needsInput headless; never invent one]
   PROBE -->|agent resolve R| TAGS[warm and interactive tags]
   PROBE -->|mux doctor| ENV[multiplexer: verified / none / unknown]
   TAGS --> PICK{pick exactly one strategy}
@@ -344,6 +348,7 @@ graph TD
   DONE[channel, run-inline, or subagent completed] --> SHAPE[DispatchResult: strategy, id, verdict, result, needsInput]
   SHAPE --> SAME[the caller handles it the same way regardless of strategy]
   SHAPE --> RAW[the result body is carried through as-is, with no check against schema V]
+  SHAPE --> SUMPTR[the result body is a summary plus a pointer to the proof, not raw output]
 ```
 
 ### 8 — Headless fan-out
@@ -367,6 +372,14 @@ Every row is one **(path class, edge)** pair from `## Control Flow`, bound to ex
 scenario in `dispatch.feature`; every scenario in that suite has exactly one row. A repeated
 edge carries a different path class, and a `Path` reading *any* is a convergence claim — the
 outcome does not depend on how the edge was reached.
+
+### write the brief
+
+| Edge | Path (Given) | Scenario |
+|---|---|---|
+| `INTENT → BRIEF` | any dispatch intent | `the brief states five parts and leaves out the how` |
+| `BRIEF → HYP` | a request naming a cause and a method | `a cause or method in the request reaches the unit as a hypothesis, not an order` |
+| `BRIEF → NOCHECK` | a request with no done check that can pass or fail | `a request with no pass-or-fail done check is not dispatched on an invented one` |
 
 ### resolve tags + environment
 
@@ -513,6 +526,7 @@ outcome does not depend on how the edge was reached.
 |---|---|---|
 | `DONE → SHAPE → SAME` | any of channel, run-inline, or subagent completed | `every strategy returns the same DispatchResult shape` |
 | `SHAPE → RAW` | the caller supplied a verdict schema V | `the result is carried through unvalidated today` |
+| `SHAPE → SUMPTR` | a unit that finished work with a proof to point at | `a dispatched unit's result comes back as a summary plus a pointer` |
 
 ### fan out N briefs (headless only)
 

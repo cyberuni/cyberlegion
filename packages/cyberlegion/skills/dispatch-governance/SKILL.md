@@ -15,6 +15,33 @@ realized headless by the `headless-legate` agent. Both loads run the exact same 
 satisfies verdict schema `V`, and optionally the path `P` of an agent definition file. When the
 caller supplies `P`, it is the definition to use; the by-name lookup is skipped.
 
+## The brief's shape
+
+Brief `B` states five things, and only these
+([0011](https://cyber-uni.github.io/decisions/0011-goals-and-done-checks-are-settled/)):
+
+1. **Goal**: the outcome the role is to reach.
+2. **Done check**: a check on the outcome that can pass or fail, such as "the verify script exits
+   0" or "the spec names the five parts". "Make it better" is not one.
+3. **Proof**: what the unit brings back to show the check passed, such as a PR URL, a file path,
+   or a CI run.
+4. **Known**: the facts the caller already has, so the unit does not re-derive them.
+5. **Constraints**: what the unit must not do or touch, and the actions it is or is not cleared
+   to take.
+
+The brief leaves out the how. Only the goal and the done check are settled. When the request
+names a cause ("it fails because the cache is stale") or a method ("fix it by adding a retry"),
+put it under **Known** as a hypothesis for the unit to test, not as an order, and tell the unit
+to report evidence that contradicts it instead of following it. When the request gives no done
+check that can pass or fail, ask for one (or return `needsInput` headless); do not invent one.
+
+When the caller hands over a brief already written, check it against these five parts before
+dispatching, and treat a method in it the same way.
+
+The brief also tells the unit how its result comes back: as a short summary plus a pointer to
+the proof (the PR URL, the file path), not raw output such as logs, diffs, or whole files. The
+caller reads the summary and follows the pointer only when it needs the detail.
+
 > **Running the CLI.** Every `node scripts/cyberlegion.mjs …` command below runs the `cyberlegion` CLI
 > this plugin ships. The path is relative to this skill's own directory, not the working directory.
 
@@ -125,13 +152,15 @@ Every strategy resolves to one shape the caller can handle uniformly:
   "strategy": "subagent" | "channel" | "run-inline",
   "id": "<unit id, when one was spawned>",       // omitted for run-inline
   "verdict": "matched" | "waiting" | "timed-out" | "run-inline",
-  "result": { /* the subagent's Task-result, or the mail-await reply body, as-is */ },
+  "result": { /* the unit's summary plus pointer: the subagent's Task-result, or the mail-await reply body, as-is */ },
   "needsInput": ["<question>", "..."]   // present only when the callee could not complete
 }
 ```
 
 `result` is carried through unvalidated: this CLI has no verdict-schema check against `V` (there is
-no `mail --verdict-schema`).
+no `mail --verdict-schema`). It holds what the brief asked for, a summary plus a pointer to the
+proof. A unit that returns raw output instead has not met its brief: still carry the result as-is,
+and tell the caller the summary or pointer is missing.
 
 `waiting` (channel path, `--max-wait` cap hit) and `timed-out` (channel path, `--timeout` elapsed)
 are re-armable and terminal respectively — treat them the same way `mail await`'s own three
