@@ -9,6 +9,26 @@ Feature: dispatch — the Legate's routing brain
   Backfill suite: every scenario is verifiable against the shipped dispatch-governance,
   subagent-backend-governance, relay-governance, and headless-legate configurations.
 
+  # ── Brief ──
+
+  Scenario: the brief states five parts and leaves out the how
+    Given a dispatch intent to fulfill role "reviewer"
+    When the Legate writes brief B
+    Then B states the goal, a done check that can pass or fail, the proof to bring back, what is known, and the constraints
+    And B gives no steps for how to do the work
+
+  Scenario: a cause or method in the request reaches the unit as a hypothesis, not an order
+    Given a request that says "it fails because the cache is stale, so add a retry"
+    When the Legate writes brief B
+    Then B records the stale cache and the retry under what is known, as a hypothesis to test
+    And B tells the unit to report evidence that contradicts the hypothesis instead of following it
+
+  Scenario: a request with no pass-or-fail done check is not dispatched on an invented one
+    Given a request whose only done check is "make it better"
+    When the Legate writes brief B
+    Then it asks the caller for a done check that can pass or fail, or returns needsInput when headless
+    And it dispatches no unit on a done check it invented
+
   # ── Strategy resolution ──
 
   Scenario: the Legate probes both the agent def and the environment before deciding
@@ -475,6 +495,12 @@ Feature: dispatch — the Legate's routing brain
     When the DispatchResult is returned
     Then the result body is carried through as-is without a structured schema check
     And no verdict-schema validation is performed against V
+
+  Scenario: a dispatched unit's result comes back as a summary plus a pointer
+    Given a unit that finished its work and opened a pull request
+    When its DispatchResult is returned
+    Then the result holds a short summary and the pull request's URL
+    And the result does not carry the unit's raw output, such as logs, diffs, or whole files
 
   # ── Charter invariant ──
 
