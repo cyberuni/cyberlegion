@@ -173,6 +173,30 @@ its caller; a bare cron session with no frame pushes mail to the standing owner 
 `relay-governance` for the fork; this skill owns **strategy** choice (channel / run-inline /
 subagent), relay owns how the result or an unanswerable question gets home.
 
+## Retry a failed dispatch
+
+When a dispatched unit fails, or returns a result that does not pass its done check, the retry is
+a **fresh unit**: a new dispatch through steps 1 to 3, with a new brief. That brief keeps the five
+parts and adds the failure evidence under **Known**:
+
+- what the failed unit tried;
+- the output or verdict that failed, as a summary plus a pointer, the shape a result takes;
+- the done check it missed.
+
+The retry does not reuse the failed unit's context. Do not `unit clear` the failed unit, or resume
+it with `unit restart`, and brief it again: its context holds the path that failed, and the brief's
+evidence carries what the retry needs from it.
+
+Reuse the same unit only when its state is costly to move, such as a long build or a large loaded
+context the retry truly needs. Then `unit clear` it (a cold context in the same pane and worktree)
+or `unit restart` it (its conversation resumed), and say why in its brief and in the report to the
+caller.
+
+A higher model tier is for producing work only
+([0013](https://cyber-uni.github.io/decisions/0013-model-choice-and-escalation/)). After two failed
+attempts at producing work, the next fresh unit may run on a higher tier. A unit that judges or
+measures work (a judge, a grader, a reviewer) never escalates: its retry runs on the same tier.
+
 ## Non-goals
 
 - **No auto-routing in the CLI.** The CLI carries no `dispatch` command group at all — `unit spawn`,
@@ -180,4 +204,5 @@ subagent), relay owns how the result or an unanswerable question gets home.
   governance (or `subagent-backend-governance`), never by a `--backend auto` flag — no such flag
   exists.
 - **No mid-flight strategy switch.** Once a strategy is picked for one dispatch, it runs to that
-  strategy's own result; a failed subagent is not silently retried as a channel.
+  strategy's own result; a failed subagent is not silently retried as a channel. A retry is a new
+  dispatch, as [Retry a failed dispatch](#retry-a-failed-dispatch) says.

@@ -174,6 +174,7 @@ switch once one is picked; structured verdict-schema validation of the result (d
 | **reject an unroutable def** | `interactive` set but `warm` unset (`false`) | **fail loud** naming the def + the contradictory tags — an `interactive` role must be `warm`, a cold one-shot must not be `interactive`; never swept into **subagent**, never a `needsInput` (a malformed def is an author bug) |
 | **choose the channel wake sub-mode** | channel was picked | bounded await (A-loop) by default; A-prime when a Claude-Code background task is observable; doorbell (B, `unit nudge` + `mail await`) only behind a **verified** mux; never a doorbell when mux is `none` |
 | **fan out N briefs (headless only)** | `headless-legate` receives a batch of briefs | resolves and runs each independently; subagent dispatches may run concurrently, channel dispatches are capped by the environment's multiplexer |
+| **retry a failed dispatch** | a dispatched unit failed, or its result did not pass its done check | a **fresh unit** is dispatched through strategy resolution again, its brief carrying the failure evidence under what is known (what was tried, the output or verdict that failed, the done check it missed); the failed unit's context is not reused, except by `unit clear` or `unit restart` when its state is costly to move, and then the brief and the report say why; a higher model tier only for producing work after two failures, never for judging or measuring it ([0013](https://cyber-uni.github.io/decisions/0013-model-choice-and-escalation/)) |
 | **report the result uniformly** | any strategy completes | returns a `DispatchResult` (`strategy`, `id`, `verdict`, `result`, `needsInput`) the caller handles the same way regardless of strategy; `result` holds the unit's summary plus a pointer to the proof (PR URL, file path), not raw output |
 | **cold one-shot takes no mid-run message** | a judge or grader is realized via the subagent path | nothing reaches it between brief and Task-result — its independence is the reason the ban holds here |
 | **an owner may message its own unit mid-turn** | an owned unit is realized as a subagent and its owner needs to change its course | the owner's mid-turn message lands as a turn in the unit's session and is an **order**; a non-owner acquires no such channel |
@@ -188,7 +189,8 @@ switch once one is picked; structured verdict-schema validation of the result (d
 
 ## Control Flow
 
-One dispatch intent makes one pass through the graph below. It is drawn as eight sub-graphs
+One dispatch intent makes one pass through the graph below; a retry is a new pass (sub-graph 9).
+It is drawn as nine sub-graphs
 because the decision logic genuinely differs between them; every `## Use Cases` row names the
 sub-graph it enters, and several rows share one (many-to-one). Sub-graphs 4 and 6 are the two
 contracts this node also covers — `subagent-backend-governance`'s mid-turn rule and
@@ -366,6 +368,20 @@ graph TD
   EACH --> NONEST[a dispatched unit needing to dispatch re-enters this flow in its own context: no nested Legate]
 ```
 
+### 9 — Retry
+
+*Entered by:* retry a failed dispatch
+
+```mermaid
+graph TD
+  FAILED[a dispatched unit failed, or its result did not pass its done check] --> COSTLY{is the failed unit's state costly to move}
+  COSTLY -->|no| FRESH[dispatch a fresh unit through sub-graph 1; its brief carries what was tried, the output or verdict that failed, and the done check it missed]
+  COSTLY -->|yes: a long build, a large context the retry needs| REUSE[unit clear or unit restart the same unit; the brief and the report say why]
+  FRESH --> TIER{what does the unit do}
+  TIER -->|produces work, two attempts failed| UP[may run on a higher model tier]
+  TIER -->|judges or measures work| SAME_TIER[runs on the same tier]
+```
+
 ## Scenario map
 
 Every row is one **(path class, edge)** pair from `## Control Flow`, bound to exactly one
@@ -527,6 +543,15 @@ outcome does not depend on how the edge was reached.
 | `DONE → SHAPE → SAME` | any of channel, run-inline, or subagent completed | `every strategy returns the same DispatchResult shape` |
 | `SHAPE → RAW` | the caller supplied a verdict schema V | `the result is carried through unvalidated today` |
 | `SHAPE → SUMPTR` | a unit that finished work with a proof to point at | `a dispatched unit's result comes back as a summary plus a pointer` |
+
+### retry a failed dispatch
+
+| Edge | Path (Given) | Scenario |
+|---|---|---|
+| `COSTLY → FRESH` | a unit whose result did not pass its done check, with no costly state | `a retry is a fresh unit whose brief carries the failure evidence` |
+| `COSTLY → REUSE` | a failed unit holding a long build the retry needs | `a retry reuses the failed unit only for costly state, and says why` |
+| `TIER → UP` | a unit producing work that failed twice | `a producing unit may escalate its tier after two failures` |
+| `TIER → SAME_TIER` | a judging unit that failed twice | `a judging unit's retry never escalates its tier` |
 
 ### fan out N briefs (headless only)
 
