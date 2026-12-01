@@ -21,6 +21,10 @@ in-session on a dispatch intent, and by the `headless-legate` agent when there i
   `subagent-backend-governance`) — and executes it by composing the `cyberlegion` CLI primitives.
 - Folds in the wake-matrix decision (bounded await vs doorbell vs run-inline, gated on a verified
   multiplexer) that the CLI no longer encodes.
+- Retries a failed dispatch, or one whose result did not pass, as a fresh unit whose brief
+  carries the failure evidence; reuses the failed unit (`unit clear`, `unit restart`) only when
+  its state is costly to move, and says why. A higher model tier is for producing work only, after
+  two failures, never for judging or measuring it.
 - Defines the `subagent | channel` seam a dependent (e.g. SDD) references by intent, never by
   a literal command name.
 

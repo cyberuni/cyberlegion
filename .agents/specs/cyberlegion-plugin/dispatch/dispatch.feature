@@ -502,6 +502,31 @@ Feature: dispatch — the Legate's routing brain
     Then the result holds a short summary and the pull request's URL
     And the result does not carry the unit's raw output, such as logs, diffs, or whole files
 
+  # ── Retry ──
+
+  Scenario: a retry is a fresh unit whose brief carries the failure evidence
+    Given a dispatched unit whose result did not pass its done check
+    And the unit holds no state that is costly to move
+    When the Legate retries the work
+    Then it dispatches a new unit through strategy resolution, and does not clear or restart the failed one
+    And the new brief states what was tried, the output or verdict that failed, and the done check it missed
+
+  Scenario: a retry reuses the failed unit only for costly state, and says why
+    Given a failed unit holding a long build the retry needs
+    When the Legate retries the work
+    Then it reuses that unit through "unit clear" or "unit restart"
+    And the brief and the report to the caller say why the unit was reused
+
+  Scenario: a producing unit may escalate its tier after two failures
+    Given a unit producing work whose two attempts failed
+    When the Legate dispatches the third attempt
+    Then the fresh unit may run on a higher model tier
+
+  Scenario: a judging unit's retry never escalates its tier
+    Given a judge unit whose two attempts failed
+    When the Legate dispatches the third attempt
+    Then the fresh unit runs on the same model tier as the failed ones
+
   # ── Charter invariant ──
 
   Scenario: the CLI never auto-routes
