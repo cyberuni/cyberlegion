@@ -7,10 +7,11 @@ import {
 	mkdtempSync,
 	readdirSync,
 	readFileSync,
+	realpathSync,
 	writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { delimiter, join } from 'node:path'
+import { delimiter, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
@@ -118,7 +119,10 @@ describe('cli-launcher: a skill runs the CLI it ships with', () => {
 
 		const res = run(join(root, forwarderFiles[0]), ['unit', 'who', '--format', 'json'], root, env)
 
-		expect(res.stdout.trim()).toBe(`npx -y cyberlegion@${VERSION} unit who --format json`)
+		// --prefix at the forwarder's own folder keeps npx from reusing a cyberlegion in the user's tree (issue #316).
+		expect(res.stdout.trim()).toBe(
+			`npx -y --prefix=${realpathSync(dirname(join(root, forwarderFiles[0])))} cyberlegion@${VERSION} unit who --format json`,
+		)
 		expect(res.status).toBe(7)
 	})
 
@@ -132,7 +136,10 @@ describe('cli-launcher: a skill runs the CLI it ships with', () => {
 
 		const res = run(join(root, forwarderFiles[0]), ['unit', 'who'], root, env)
 
-		expect(res.stdout.trim()).toBe(`npx -y cyberlegion@${VERSION} unit who`)
+		// --prefix at the forwarder's own folder keeps npx from reusing a cyberlegion in the user's tree (issue #316).
+		expect(res.stdout.trim()).toBe(
+			`npx -y --prefix=${realpathSync(dirname(join(root, forwarderFiles[0])))} cyberlegion@${VERSION} unit who`,
+		)
 		expect(res.status).toBe(7)
 	})
 })
