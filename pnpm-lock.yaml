@@ -209,9 +209,6 @@ importers:
       knip:
         specifier: ^6.31.0
         version: 6.45.1
-      tsx:
-        specifier: ^4.23.12
-        version: 4.23.15
       turbo:
         specifier: ^2.10.8
         version: 2.11.11
