@@ -7,7 +7,8 @@ import { fileURLToPath } from 'node:url'
 
 const { package: pkg, bin, version } = globalThis.__SKILL_SCRIPT__
 const args = process.argv.slice(2)
-const checkout = findCheckout(path.dirname(fs.realpathSync(fileURLToPath(import.meta.url))))
+const here = path.dirname(fs.realpathSync(fileURLToPath(import.meta.url)))
+const checkout = findCheckout(here)
 const result = checkout === null ? runNpx() : runCheckout(checkout)
 if (result.error) {
 	process.stderr.write(`${bin}: ${result.error.message}\n`)
@@ -126,8 +127,12 @@ function newest(p) {
 	return max
 }
 
+/** npx with `--prefix` set to this file's folder, which has no node_modules. Without it, npx takes a
+ *  matching package anywhere in the user's dependency tree as installed and skips the download, but
+ *  puts only the root `node_modules/.bin` on the path: inside a pnpm workspace that has the package
+ *  only in a nested project, the bin is then not found. The CLI still runs in the user's folder. */
 function runNpx() {
-	const npxArgs = ['-y', `${pkg}@${version}`, ...args]
+	const npxArgs = ['-y', `--prefix=${here}`, `${pkg}@${version}`, ...args]
 	if (process.platform !== 'win32') return spawnSync('npx', npxArgs, { stdio: 'inherit' })
 	// npx is a .cmd shim on Windows, which only the shell runs; quote each argument for cmd.exe.
 	return spawnSync(['npx.cmd', ...npxArgs.map(quoteForCmd)].join(' '), { stdio: 'inherit', shell: true })
