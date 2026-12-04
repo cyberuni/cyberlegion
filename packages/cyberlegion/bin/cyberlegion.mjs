@@ -20,5 +20,7 @@ if (!existsSync(cli)) {
 	process.exit(1)
 }
 
-const { runCli } = await import(cli)
+// A literal specifier, not `cli`: a skill's forwarder reads this file for the relative imports it
+// names, and takes a bin that computes its import path for no checkout, falling back to npx.
+const { runCli } = await import('../dist/cli.mjs')
 await runCli()

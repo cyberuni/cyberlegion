@@ -122,15 +122,18 @@ describe('cli-launcher: a skill runs the CLI it ships with', () => {
 		expect(res.status).toBe(7)
 	})
 
-	it('a forwarder at a checkout without the built CLI names it and the pinned fallback', () => {
+	it('a forwarder at a checkout without the built CLI runs the pinned published CLI', () => {
+		const fakeBin = mkdtempSync(join(tmpdir(), 'cyberlegion-npx-'))
+		const npx = join(fakeBin, 'npx')
+		writeFileSync(npx, '#!/bin/sh\necho "npx $*"\nexit 7\n')
+		chmodSync(npx, 0o755)
 		const root = installShape([forwarderFiles[0], 'bin/cyberlegion.mjs', 'package.json'])
+		const env = { ...process.env, PATH: `${fakeBin}${delimiter}${process.env.PATH ?? ''}` }
 
-		const res = run(join(root, forwarderFiles[0]), ['--version'], root)
+		const res = run(join(root, forwarderFiles[0]), ['unit', 'who'], root, env)
 
-		expect(res.status).not.toBe(0)
-		expect(res.stderr).toContain(join('dist', 'cli.mjs'))
-		expect(res.stderr).toContain(`npx -y cyberlegion@${VERSION}`)
-		expect(res.stderr).not.toContain('ERR_MODULE_NOT_FOUND')
+		expect(res.stdout.trim()).toBe(`npx -y cyberlegion@${VERSION} unit who`)
+		expect(res.status).toBe(7)
 	})
 })
 
