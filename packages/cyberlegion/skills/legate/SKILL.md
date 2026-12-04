@@ -1,7 +1,7 @@
 ---
 name: legate
-description: "Use this skill when you need to reach another agent session — send a message to a named peer or \"the pane on the right\", check your inbox, wait for a reply, spawn or close a peer session, or dispatch work to fulfill a role and get a verdict back."
-argument-hint: "[request: message a peer, check inbox, spawn or close a session, or dispatch a role]"
+description: "Reaches other agent sessions: messages peers, reads the inbox, spawns, closes, and dispatches. Use it to send a message to a named peer or \"the pane on the right\", check your inbox, wait for a reply, list peers, spawn or close a peer session, or dispatch work to fulfill a role and get a verdict back."
+argument-hint: "[message <peer> | inbox | await <thread> | who | spawn <agent> | close <unit> | dispatch <role> <brief>]"
 ---
 
 # legate
