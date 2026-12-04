@@ -143,17 +143,18 @@ pnpm web dev                     # run the docs site locally
 ### The spec gate's suite check
 
 The SDD spec gate's `.feature` form check (Gherkin validity, boolean-`Then` form, scenario
-ordering) is the `check-suite.mts` engine shipped inside the `cyber-sdd` skill. It imports the
-`gherkin-cli` parser, so a skill copy installed with no `node_modules` beside it cannot run it —
-and the gate's fallback was to hand-check and say nothing, which let a gate read as fully checked
-when one of its checks had never executed.
+ordering) is the `skills/spec-gate/scripts/check-suite.mjs` engine shipped inside the `cyber-sdd`
+package. Before cyber-sdd 0.7.3 it was `check-suite.mts` and imported the `gherkin-cli` parser, so
+a skill copy installed with no `node_modules` beside it could not run it — and the gate's
+fallback was to hand-check and say nothing, which let a gate read as fully checked when one of its
+checks had never executed.
 
 This repo therefore pins `cyber-sdd` as a devDependency and runs the engine itself through
 `scripts/check-suite.mjs`, wired into `pnpm verify`. **A spec gate in this repo does not run the
 engine out of the installed skill; it runs `pnpm check:suite`.** Every way the check can fail to
-run — the package unresolvable, the parser unresolvable, a spec root moved or emptied, the engine
-exiting clean without its success marker — is a non-zero exit with a `suite check did not run`
-line, never a silent pass. The wrapper sweeps both spec trees (`.agents/specs` and
+run — the package unresolvable, the engine missing from its path, a spec root moved or emptied,
+the engine exiting clean without its success marker — is a non-zero exit with a `suite check did
+not run` line, never a silent pass. The wrapper sweeps both spec trees (`.agents/specs` and
 `packages/cyberlegion/.agents/spec`); a new spec root must be added to its `SPEC_ROOTS`.
 
 ## Layout

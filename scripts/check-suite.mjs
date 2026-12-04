@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // Runs the SDD spec gate's `.feature` form check over this repo's spec trees.
 //
-// The check itself is not ours — it ships as `check-suite.mts` inside the installed
-// `cyber-sdd` skill, which imports the `gherkin-cli` parser. A skill copy with no
+// The check itself is not ours — it ships as `check-suite.mjs` inside the installed
+// `cyber-sdd` skill (a compiled bundle since cyber-sdd 0.7.3; earlier versions shipped
+// `check-suite.mts`, which imported the `gherkin-cli` parser as a package). A skill copy with no
 // node_modules beside it cannot resolve that parser, so the gate fell back to hand-
 // checking and said nothing: a gate read as fully checked when one of its checks had
 // never executed (issue #26). Pinning `cyber-sdd` as a devDependency of this repo makes
@@ -15,7 +16,7 @@
 // marker turns that silent pass back into a loud failure.
 
 import { spawnSync } from 'node:child_process'
-import { readdirSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, statSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 
@@ -34,14 +35,16 @@ const require = createRequire(import.meta.url)
 
 let checker
 try {
-	checker = join(dirname(require.resolve('cyber-sdd/package.json')), 'skills/spec-gate/scripts/check-suite.mts')
+	checker = join(dirname(require.resolve('cyber-sdd/package.json')), 'skills/spec-gate/scripts/check-suite.mjs')
 } catch {
 	fail('cannot resolve the `cyber-sdd` skill package — run `pnpm install`')
 }
 
-// The skill ships TypeScript, and node refuses to strip types under node_modules, so the
-// checker runs under tsx rather than bare node.
-const tsx = require.resolve('tsx/cli')
+// An upgrade that moves or renames the engine must name the cause, not surface as a
+// module-not-found trace from inside the child process.
+if (!existsSync(checker)) {
+	fail(`the engine is not at ${checker} — cyber-sdd moved or renamed it; update this script`)
+}
 
 // A root that has been moved or renamed is not an empty corpus — the upstream checker
 // reports a missing directory as zero suites and passes, which is the same silent skip in
@@ -63,7 +66,7 @@ for (const root of SPEC_ROOTS) {
 		fail(`${root}: declared spec root is missing — update SPEC_ROOTS in this script`)
 	}
 	if (countFeatures(root) === 0) fail(`${root}: declared spec root holds no .feature file`)
-	const run = spawnSync(process.execPath, [tsx, checker, '--root', root], { encoding: 'utf8' })
+	const run = spawnSync(process.execPath, [checker, '--root', root], { encoding: 'utf8' })
 	if (run.error) fail(`${root}: could not start the checker — ${run.error.message}`)
 	process.stderr.write(run.stderr ?? '')
 	if (run.status === 1 && (run.stdout ?? '').length === 0 && !(run.stderr ?? '').includes('✗')) {
