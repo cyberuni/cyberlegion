@@ -77,9 +77,11 @@ invoking anything: they get the CLI version the skill's text describes, and no n
   above it: the forwarder runs `npx -y cyberlegion@<version>` itself, passing arguments, output, and
   exit code through. The skill still works standalone, only slower; the package is a fast path, not
   a dependency. The checkout carries no `dist/cli.mjs` (a source install that was never built): the
-  forwarder runs `bin/cyberlegion.mjs`, which fails loud, naming the missing file and the pinned
-  published version to run instead, rather than a raw module-not-found. The working directory is
-  never used to find the CLI.
+  forwarder finds that a file the bin imports is missing, treats the package as no checkout, and
+  runs `npx -y cyberlegion@<version>` as a standalone skill does. The forwarder learns what the bin
+  imports by reading it, so `bin/cyberlegion.mjs` names `../dist/cli.mjs` by a literal specifier. A
+  bare `cyberlegion` run at such a checkout still fails loud from the bin, naming the missing file
+  and the pinned published version. The working directory is never used to find the CLI.
 - *run a bare `cyberlegion`* — the plugin is distributed through claude.ai organization settings
   (or installed in claude.ai or Cowork): those reject a plugin with a top-level `bin/`, whatever it
   holds, so the bare command never exists there. The skills' forwarders do not rely on PATH, so they
@@ -105,7 +107,7 @@ graph TD
   PKG -->|no: a standalone skill folder| SELFFB[forwarder runs npx -y cyberlegion@version; args, output, exit code pass through]
   PKG -->|yes| DIST{dist/cli.mjs present?}
   DIST -->|yes| RUN[shipped CLI runs; args, output, exit code pass through]
-  DIST -->|no| MISSING[fail loud: name dist/cli.mjs and npx -y cyberlegion@package-version]
+  DIST -->|no| MISSING[forwarder runs npx -y cyberlegion@version; args, output, exit code pass through]
 ```
 
 `ROOT` never consults the working directory: that is the user's repo, the command's input, not where
@@ -156,7 +158,7 @@ every scenario in that suite has exactly one row.
 | `PKG → SELFFB` | a skill folder copied alone, with no package around it | `a forwarder in a standalone skill folder runs the pinned published CLI` |
 | `DIST → RUN` | an installed-shape plugin directory with no node_modules | `a skill's forwarder runs the shipped CLI from an installed-shape plugin directory` |
 | `RUN` (pass-through) | a command with arguments that exits non-zero | `arguments, output, and the exit code pass through the forwarder unchanged` |
-| `DIST → MISSING` | an installed-shape directory without dist/cli.mjs | `a forwarder at a checkout without the built CLI names it and the pinned fallback` |
+| `DIST → MISSING` | an installed-shape directory without dist/cli.mjs | `a forwarder at a checkout without the built CLI runs the pinned published CLI` |
 
 ### run a bare `cyberlegion` in a Claude Code session
 

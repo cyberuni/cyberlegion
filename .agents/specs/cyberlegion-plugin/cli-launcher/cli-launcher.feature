@@ -42,10 +42,10 @@ Feature: cli-launcher — skills run the CLI they ship with
     When node runs its scripts/cyberlegion.mjs with arguments
     Then it runs npx -y cyberlegion@<package version> with those arguments and exits with that command's exit code
 
-  Scenario: a forwarder at a checkout without the built CLI names it and the pinned fallback
+  Scenario: a forwarder at a checkout without the built CLI runs the pinned published CLI
     Given an installed-shape plugin directory without dist/cli.mjs
-    When node runs a skill's forwarder
-    Then it exits non-zero naming the missing dist/cli.mjs and npx -y cyberlegion@<package version>, with no raw module-not-found error
+    When node runs a skill's forwarder with arguments
+    Then it runs npx -y cyberlegion@<package version> with those arguments and exits with that command's exit code
 
   # ── Running a bare cyberlegion in a Claude Code session ──
 
