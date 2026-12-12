@@ -1,5 +1,29 @@
 # cyberlegion
 
+## 2.2.1
+
+### Patch Changes
+
+- bb8eece: `dispatch-governance` now holds a dispatch brief to five parts: the goal, a done check that can pass or fail, the proof, what is known, and the constraints, with no how. A cause or method in the request goes into the brief as a hypothesis for the unit to test, not an order. The brief asks for the result as a summary plus a pointer (a PR URL or file path), not raw output.
+- 4ff1d4c: `dispatch-governance` now retries a failed dispatch, or one whose result did not pass its done check, as a fresh unit whose brief carries the failure evidence: what was tried, the output or verdict that failed, and the done check it missed. It reuses the failed unit with `unit clear` or `unit restart` only when its state is costly to move, and says why. A higher model tier is for producing work after two failures, never for judging or measuring it. The `legate` gateway hands a retry to `dispatch-governance`.
+- 976c36a: Regenerate the skill CLI forwarders with universal-plugin 0.24. `bin/cyberlegion.mjs` now names `../dist/cli.mjs` by a literal import so the forwarders recognize the package as a checkout. A checkout with no built CLI now falls back to the pinned published CLI through npx.
+- f6889d0: The skills' CLI forwarders now fall back to `npx -y --prefix=<forwarder folder> cyberlegion@<version>`, so the fallback no longer fails with `cyberlegion: not found` from the root of a pnpm workspace that has `cyberlegion` as a nested dependency.
+- 84865b4: The `legate` skill now declares an `argument-hint`, so Claude Code shows what to type after `/cyberlegion:legate`: `message <peer>`, `inbox`, `await <thread>`, `who`, `spawn <agent>`, `close <unit>`, or `dispatch <role> <brief>`. Its description now opens with what the skill does.
+- 6db9777: Update runtime dependencies.
+- e2637c9: Update runtime dependencies.
+- 0674349: Update runtime dependencies.
+- c11aa6f: Update runtime dependencies.
+- 976c36a: Update runtime dependencies.
+- dce0ca8: Update runtime dependencies.
+- 5c2db8b: Update runtime dependencies.
+- d52acc5: Update runtime dependencies.
+- e69c052: Update runtime dependencies.
+- 57aea5f: Update runtime dependencies.
+- 2c9f54b: Update runtime dependencies.
+- e56e1d2: Update runtime dependencies.
+- c688067: Update runtime dependencies.
+- 975f35f: Update runtime dependencies.
+
 ## 2.2.0
 
 ### Minor Changes
