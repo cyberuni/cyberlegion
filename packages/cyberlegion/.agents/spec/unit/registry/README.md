@@ -33,7 +33,10 @@ result and exit. A standing owner can have a **presence**: one live unit standin
 - **pane pointer** — a pane-id → unit-id entry, written when a session registers inside a pane.
   It is how a later call finds its own id.
 - **self id** — the caller's own unit id, recovered by `resolveSelfId`.
-- **harness** — the agent program running the session: `claude`, `cursor`, or `codex`.
+- **harness** — the agent program running the session: `claude`, `cursor`, `codex`, or `grok`.
+  `grok` is one of those only when the `grok` executable resolves on PATH. When it does, a `cursor`
+  input is not stored as `cursor`; it is the deprecated alias that records `grok`. When it does not,
+  `cursor` is stored as `cursor` and the name `grok` is not a harness.
 - **kind** — `session` (the default; a record with no `kind` field is a session, so records written
   before the field existed need no migration), `standing`, or `service` (a project service's
   endpoint, spec'd in [`service/endpoint`](../../service/endpoint/README.md)).
@@ -118,7 +121,7 @@ Extensions:
 - **The hub root cannot be written** — throws; no partial record is written.
 - **No harness can be detected** — throws asking for `--harness` rather than guessing (see
   `detectHarness`).
-- **An unrecognized `--harness`** — throws naming `claude | cursor | codex`.
+- **An unrecognized `--harness`** — throws naming the names this machine accepts: `claude | cursor | codex`, and `grok` as well when the `grok` executable resolves on PATH. The name `grok` is one of those unrecognized names when the executable does not resolve.
 
 Surface: `--handle` (else the existing handle, else the id's first 6 characters), `--harness` (else
 detected). `--standing` switches to the next use case.
@@ -176,7 +179,7 @@ Extensions:
   The definition is looked up from the home, because that is where the spawn will look it up. The
   record stores the definition's **name**, not its contents, so an edit to the definition reaches the
   next spawn.
-- **`--harness` names an unrecognized harness** — throws naming `claude | cursor | codex`.
+- **`--harness` names an unrecognized harness** — throws naming the names this machine accepts, and writes nothing. `grok` is unrecognized when its executable does not resolve on PATH. When it does, `--harness grok` stores `grok`, and `--harness cursor` stores `grok` and stderr says that cursor is deprecated.
 - **The folder is the primary checkout of its repository** — throws; nothing is written. A spawned
   unit never works in the primary checkout (`unit/lifecycle`), and a presence spawned on demand is a
   spawned unit.
@@ -195,10 +198,33 @@ excludes `--home`. All three apply only with `--standing --handle`.
 | | |
 |---|---|
 | Actor / goal | `unit register` needs the harness without the caller always naming it. |
-| Trigger | every non-standing `unit register` |
-| Outcome | `claude`, `cursor`, or `codex`, by layered detection: explicit `--harness`, then harness-specific env vars (`CLAUDECODE`/`CLAUDE_CODE_ENTRYPOINT`, any `CURSOR*` or `CODEX*` key), then — inside tmux — the pane's own running command (`tmux display-message … #{pane_current_command}`). |
+| Trigger | any caller that needs this session's harness: `unit register`, a standing home, `unit spawn`, `init`, and `realizeLaunch` |
+| Outcome | The harness to store — `claude`, `cursor`, `codex`, or `grok` — and whether the input was the cursor alias. |
 
-Extensions: an explicit value outside `claude | cursor | codex` throws; nothing detected makes
+Detection returns that pair. It writes nothing. A command that called it (`unit register`, a
+standing home, `unit spawn`, `init`, and reconcile) stores the harness and, when the alias flag is
+set, says on stderr that cursor is deprecated. Stdout stays the machine result. `realizeLaunch`
+uses the returned harness to build a launch command and does not speak; `unit spawn` is the command
+that says the deprecation for that launch.
+
+Detection is layered: an explicit `--harness`, then env vars, then — inside tmux — the pane's running
+command (`tmux display-message … #{pane_current_command}`), matched as that command's name.
+
+The `grok` executable on PATH is the switch. When it resolves, `grok` is a harness beside `claude` and
+`codex`, and `cursor` is a deprecated alias of it: the returned harness is `grok` and the alias flag
+is set. When the executable does not resolve, `cursor` is returned as `cursor` with the flag clear,
+and the name `grok` is unrecognized. A pane command `grok` when the executable does not resolve is
+not a harness signal.
+
+What sets the alias flag, once the executable resolves: explicit `--harness cursor`, a `CURSOR*` env
+key with no `GROK*` key, and a pane command `cursor-agent`. What returns `grok` with the flag clear:
+explicit `--harness grok`, a `GROK*` env key, and a pane command `grok` or `agent`. A `GROK*` key is
+read before any `CURSOR*` key, so a session that carries both returns `grok` with the flag clear.
+When the executable does not resolve, a pane command `agent` returns `cursor` with the flag clear,
+and a `GROK*` key is not a harness signal.
+
+Extensions: an explicit name this machine does not accept throws, naming the names it does accept
+(`claude`, `cursor`, `codex`, and `grok` only when the executable resolves). Nothing detected makes
 `register` throw asking for `--harness`.
 
 ### resolveSelfId — recover this session's own id
@@ -443,9 +469,9 @@ Adopt — a minted record binds pane → id, derives the handle, sets the harnes
 
 Adopt extensions:
 
-- **Detectable harness only.** The backend-reported agent string must map to a known harness
-  (`claude | cursor | codex`, substring-matched like the pane-command probe); anything else is
-  unclassifiable and is **never** adopted.
+- **Detectable harness only.** The backend-reported agent string is passed to `detectHarness`. Reconcile
+  stores the harness that call returns and, when the alias flag is set, says on stderr that cursor is
+  deprecated. Anything `detectHarness` does not classify is **never** adopted.
 - **tmux adoption is structurally deferred.** herdr's `pane list` exposes each pane's running agent;
   tmux's `list-panes` does not, so a tmux pane is never adopted.
 - **Already bound.** A pane is matched — and never adopted — when its pane pointer resolves to an
@@ -535,9 +561,11 @@ graph TD
   RGH -- no --> RG1{"hub marker stamped — hub root writable?"}
   RG1 -- no --> RG1X["throw; no record written"]
   RG1 -- yes --> RG2{"detectHarness"}
-  RG2 -- "explicit, unrecognized" --> RG2T["throw, naming claude | cursor | codex"]
+  RG2 -- "explicit, unrecognized" --> RG2T["throw, naming the names this machine accepts"]
   RG2 -- "nothing detected" --> RG2X["throw, asking for --harness"]
-  RG2 -- detected --> RG3{"self id resolves?"}
+  RG2 -- detected --> RGDEP{"the resolver marked the cursor alias?"}
+  RGDEP -- yes --> RGDEPY["stderr says cursor is deprecated"] --> RG3
+  RGDEP -- no --> RG3{"self id resolves?"}
   RG3 -- yes --> RG4["reuse that id; keep the existing handle, createdAt, worktree, sharedWorktree, brief, spawnedBy — a kept worktree with no primary root gains this checkout's"]
   RG3 -- no --> RG5["mint a random id; handle := --handle or the id's first 6 characters"]
   RG5 --> RGS
@@ -572,10 +600,15 @@ graph TD
   SRH1 -- yes --> SRH2{"exactly one of --agent / --harness?"}
   SRH2 -- no --> SRH2X["throw: a home needs exactly one of --agent or --harness; nothing written"]
   SRH2 -- "--harness" --> SRH3{"a recognized harness?"}
-  SRH3 -- no --> SRH3X["throw naming claude | cursor | codex; nothing written"]
+  SRH3 -- no --> SRH3X["throw naming the names this machine accepts; nothing written"]
   SRH2 -- "--agent" --> SRH4{"the definition resolves from the folder?"}
   SRH4 -- no --> SRH4X["throw: no such agent definition from the home; nothing written"]
-  SRH3 -- yes --> SRH5{"the folder is the primary checkout of its repository?"}
+  SRH3 -- yes --> SRHAL{"resolver result for --harness"}
+  SRHAL -- "grok, not the alias" --> SRHALG["home harness := grok; stderr does not say cursor is deprecated"]
+  SRHAL -- "grok, the alias" --> SRHALC["home harness := grok; stderr says cursor is deprecated"]
+  SRHAL -- "claude, cursor, or codex" --> SRH5
+  SRHALG --> SRH5{"the folder is the primary checkout of its repository?"}
+  SRHALC --> SRH5
   SRH4 -- yes --> SRH5
   SRH5 -- yes --> SRH5X["throw: refuses the primary checkout; nothing written"]
   SRH5 -- no --> SRH6["home := absolute folder + the agent name or the harness"]
@@ -593,20 +626,36 @@ graph TD
 ```mermaid
 graph TD
   HD0["detectHarness"] --> HD1{"--harness given?"}
-  HD1 -- yes --> HD2{"claude, cursor, or codex?"}
-  HD2 -- no --> HD2X["throw, naming the allowed values"]
-  HD2 -- yes --> HD2Y["that harness"]
+  HD1 -- yes --> HD2{"a known name?"}
+  HD2 -- no --> HD2X["throw, naming the names this machine accepts"]
+  HD2 -- grok --> HD2G{"grok executable resolves on PATH?"}
+  HD2G -- no --> HD2X
+  HD2G -- yes --> HDGY["return grok, alias flag clear"]
+  HD2 -- cursor --> HD2C{"grok executable resolves on PATH?"}
+  HD2C -- no --> HD2Y["return cursor, alias flag clear"]
+  HD2C -- yes --> HDCD["return grok, alias flag set"]
+  HD2 -- "claude or codex" --> HD2Y2["that harness"]
   HD1 -- no --> HD3{"CLAUDECODE or CLAUDE_CODE_ENTRYPOINT set?"}
   HD3 -- yes --> HD3Y["claude"]
-  HD3 -- no --> HD4{"any CURSOR* env key?"}
-  HD4 -- yes --> HD4Y["cursor"]
+  HD3 -- no --> HDG{"any GROK* key, and grok resolves on PATH?"}
+  HDG -- yes --> HDGY
+  HDG -- no --> HD4{"any CURSOR* env key?"}
+  HD4 -- yes --> HD4P{"grok executable resolves on PATH?"}
+  HD4P -- no --> HD4Y["return cursor, alias flag clear"]
+  HD4P -- yes --> HDCD
   HD4 -- no --> HD5{"any CODEX* env key?"}
   HD5 -- yes --> HD5Y["codex"]
   HD5 -- no --> HD6{"$TMUX_PANE set?"}
   HD6 -- no --> HD8["nothing detected"]
-  HD6 -- yes --> HD7{"the pane's running command names cursor, codex, or claude?"}
-  HD7 -- yes --> HD7Y["that harness"]
+  HD6 -- yes --> HD7{"pane command is grok, agent, cursor-agent, codex, or claude?"}
   HD7 -- no --> HD8
+  HD7 -- "command grok, and grok resolves" --> HDGY
+  HD7 -- "command grok, and grok does not resolve" --> HD8
+  HD7 -- "command agent, and grok resolves" --> HDGY
+  HD7 -- "agent, and grok does not resolve" --> HD4Y
+  HD7 -- "cursor-agent, and grok resolves" --> HDCD
+  HD7 -- "cursor-agent, and grok does not resolve" --> HD4Y
+  HD7 -- "codex or claude" --> HD7Y["that harness"]
 ```
 
 ### resolveSelfId
@@ -775,7 +824,7 @@ graph TD
   RC7K --> RC8
   RC7X --> RC8
   RC8 -- no --> RCE["return the changes"]
-  RC8 -- yes --> AD1{"per live pane: reported agent maps to claude, cursor, or codex?"}
+  RC8 -- yes --> AD1{"per live pane: the reported agent maps to a harness, by the same command-name rules as detectHarness?"}
   AD1 -- "no (every tmux pane: tmux reports no agent)" --> AD1S["skip"]
   AD1 -- yes --> AD2{"already bound — its pointer names an existing record, or any record of any status bears the pane?"}
   AD2 -- yes --> AD2S["skip — never re-adopted or resurrected"]
@@ -858,6 +907,9 @@ adapters.
 | `RG8` herdr no socket | a session in a herdr pane whose env names no socket | `register in a herdr pane records no server when the env names no socket` |
 | `RG8` tmux server | a session in a tmux pane whose `$TMUX` names its socket | `register in a tmux pane records the tmux socket as the server and the tmux session name` |
 | `RG8` opened pane | a spawner in a herdr pane whose env names its herdr session's socket | `a pane a spawn opens names the server of the spawner's env` |
+| `RGDEPY` | `--harness cursor`, grok executable resolves | `unit register says cursor is deprecated when detection marks the alias` |
+| `RGDEP -- no` | `--harness grok`, grok executable resolves | `unit register does not say cursor is deprecated when detection returns grok without the alias` |
+| `RGDEP -- no` | `--harness cursor`, grok executable does not resolve | `unit register stores cursor and does not say cursor is deprecated when the grok executable does not resolve` |
 
 ### unit register --standing
 
@@ -886,7 +938,10 @@ adapters.
 | `SRH1X` | an empty registry, a missing folder | `a home folder that does not exist is refused and nothing is written` |
 | `SRH2X` none | a standing record with a home, no launch named | `a home with no launch is refused` |
 | `SRH2X` both | a standing record with a home, both launches named | `a home naming both an agent definition and a harness is refused` |
-| `SRH3X` | an empty registry, an unrecognized harness | `a home with an unrecognized harness is refused` |
+| `SRH3X` | an empty registry, `--harness grok`, grok executable does not resolve | `a home with an unrecognized harness is refused` |
+| `SRHALG` | an empty registry, `--harness grok`, grok executable resolves | `a home with --harness grok records grok when the grok executable resolves` |
+| `SRHALC` | an empty registry, `--harness cursor`, grok executable resolves | `a home with --harness cursor records grok and says cursor is deprecated when the grok executable resolves` |
+| `SRHAL` | an empty registry, `--harness cursor`, grok executable does not resolve | `a home with --harness cursor stores cursor and does not say cursor is deprecated when the grok executable does not resolve` |
 | `SRH4X` | an empty registry, a folder resolving no such definition | `a home whose agent definition does not resolve from the folder is refused` |
 | `SRH5X` | an empty registry, the folder is a primary checkout | `a home on the primary checkout of its repository is refused` |
 | `SRHN` | a standing record with no home | `a launch with no home is refused` |
@@ -898,10 +953,25 @@ adapters.
 
 | Edge | Path (Given) | Scenario |
 |---|---|---|
-| `HD2Y` | `$CLAUDECODE` set, `--harness codex` | `explicit --harness overrides detection` |
-| `HD2X` | `--harness grok` | `an unrecognized explicit --harness is rejected` |
-| `HD3Y` / `HD4Y` / `HD5Y` | one harness env var per Examples row, no `--harness` | `harness-specific env vars are detected absent --harness` |
-| `HD7Y` | `$TMUX_PANE` set, no harness env vars, the pane runs cursor-agent | `absent env signals, the tmux pane's own running command is probed` |
+| `HD2Y2` | `$CLAUDECODE` set, `--harness codex` | `explicit --harness overrides detection` |
+| `HD2X` | `--harness grok`, grok executable does not resolve | `an unrecognized explicit --harness is rejected` |
+| `HDGY` | `--harness grok`, grok executable resolves | `an explicit --harness grok records grok when the grok executable resolves` |
+| `HDCD` | `--harness cursor`, grok executable resolves | `an explicit --harness cursor returns grok and marks the cursor alias when the grok executable resolves` |
+| `HD2Y` | `--harness cursor`, grok executable does not resolve | `an explicit --harness cursor stays cursor when the grok executable does not resolve` |
+| `HD2X` | `--harness gemini`, each PATH state | `an unknown harness name is rejected` |
+| `HD3Y` / `HD4Y` / `HD5Y` | grok executable does not resolve, one harness env var per Examples row, no `--harness` | `harness-specific env vars are detected absent --harness` |
+| `HD8` | `GROK_X` set, no other signal, grok executable does not resolve | `a GROK env var is not a harness signal when the grok executable does not resolve` |
+| `HDG` | `GROK_X` set, grok executable resolves | `a GROK env var records grok when the grok executable resolves` |
+| `HDCD` | `CURSOR_X` set, no GROK key, grok executable resolves | `a CURSOR env var returns grok and marks the cursor alias when the grok executable resolves` |
+| `HDGY` | both `GROK_X` and `CURSOR_X` set, grok executable resolves | `a GROK env var wins over a CURSOR env var and does not mark the cursor alias` |
+| `HD4Y` | `$TMUX_PANE` set, no harness env vars, the pane runs cursor-agent, grok executable does not resolve | `absent env signals, the tmux pane's own running command is probed` |
+| `HD4Y` | `CURSOR_X` set, no `--harness`, grok executable does not resolve | `a CURSOR env var returns cursor and does not mark the cursor alias when the grok executable does not resolve` |
+| `HDCD` | an empty registry, detection of `--harness cursor`, grok executable resolves | `harness detection writes no record and prints no deprecation line` |
+| `HDCD` | the pane runs cursor-agent, grok executable resolves | `a tmux pane running cursor-agent returns grok and marks the cursor alias when the grok executable resolves` |
+| `HDGY` | the pane runs grok, grok executable resolves | `a tmux pane running grok records grok when the grok executable resolves` |
+| `HD8` | the pane runs grok, grok executable does not resolve | `a tmux pane running grok is not a harness signal when the grok executable does not resolve` |
+| `HDGY` | the pane runs agent, grok executable resolves | `a tmux pane running agent records grok when the grok executable resolves` |
+| `HD4Y` | the pane runs agent, grok executable does not resolve | `a tmux pane running agent records cursor when the grok executable does not resolve` |
 | `HD8` → `RG2X` | no `--harness` and no signal at all | `an undetectable harness requires --harness rather than guessing` |
 
 ### resolveSelfId
@@ -1029,6 +1099,12 @@ adapters.
 | `AD3Y` | a live unregistered claude pane with a cwd | `an adopted record's handle derives from the pane's reported cwd basename` |
 | `AD3N` | a live unregistered claude pane with no cwd | `an adopted pane with no reported cwd falls back to the id-prefix handle` |
 | `AD1S` herdr | caller in herdr, a pane whose agent is gemini | `a pane whose reported agent is not a known harness is never adopted` |
+| `AD1S` | caller in herdr, a live grok pane, grok executable does not resolve | `reconcile does not adopt a herdr pane running grok when the grok executable does not resolve` |
+| `AD4` | caller in herdr, a live grok pane, grok executable resolves | `reconcile adopts a herdr pane running grok as grok when the grok executable resolves` |
+| `AD4` | caller in herdr, a live cursor-agent pane, grok executable resolves | `reconcile adopts a herdr pane running cursor-agent as grok and says cursor is deprecated when the grok executable resolves` |
+| `AD4` | caller in herdr, a live agent pane, grok executable resolves | `reconcile adopts a herdr pane running agent as grok when the grok executable resolves` |
+| `AD4` | caller in herdr, a live cursor-agent pane, grok executable does not resolve | `reconcile adopts a herdr pane running cursor-agent as cursor when the grok executable does not resolve` |
+| `AD4` | caller in herdr, a live agent pane, grok executable does not resolve | `reconcile adopts a herdr pane running agent as cursor when the grok executable does not resolve` |
 | `AD1S` tmux | caller in tmux, a live unregistered tmux pane | `tmux panes are never adopted because tmux exposes no harness signal` |
 | `AD2S` adopted | a herdr pane adopted by a prior reconcile | `adopt is idempotent — a second reconcile mints no duplicate` |
 | `RC7K`, `AD2S` registered | a registered agent whose herdr pane is live | `a live pane already bound to a registered agent is not re-adopted` |

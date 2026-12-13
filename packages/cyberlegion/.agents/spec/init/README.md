@@ -22,10 +22,13 @@ which harness it runs under:
 
 - **init resolves the harness and registers the surfacing hook** — `cyberlegion init [--agent
   claude|cursor|codex] [--dir <path>] [--pin <version>]` resolves the harness — an explicit `--agent`
-  (validated against `claude | cursor | codex`, throwing on anything else) always wins; absent it, the
-  same layered harness detection `unit register` uses auto-detects it — and makes sure the surfacing
-  hook fires with **the CLI the session was installed with**, never one npx resolves from the registry
-  at run time (#65, #69). What that takes depends on the harness:
+  always wins; absent it, the same layered harness detection `unit register` uses auto-detects it —
+  and makes sure the surfacing hook fires with **the CLI the session was installed with**, never one
+  npx resolves from the registry at run time (#65, #69). The names it accepts are `claude`, `cursor`,
+  and `codex`, plus `grok` when the `grok` executable resolves on PATH. When that executable resolves,
+  `--agent cursor` is the deprecated alias: the resolved harness is `grok` and stderr says that cursor
+  is deprecated. When it does not, `--agent grok` is rejected and `--agent cursor` stays cursor.
+  What that takes depends on the harness:
   - **claude, codex — the plugin ships the hook.** The plugin's own `hooks/hooks.json` runs `node
     "${CLAUDE_PLUGIN_ROOT}/bin/cyberlegion.mjs" mail hook --event SessionStart` (in a spawned unit,
     the spawner's CLI named in `$CYBERLEGION_CLI` instead — the plugin's `mail-hook` node).
@@ -39,7 +42,13 @@ which harness it runs under:
     rejects it, so `init` removes such an entry, by the same whole-command match, and reports it as a
     `PostToolUse` result `removed project hook`. With nothing to remove it reports no PostToolUse
     result at all.
-  - **cursor — a PATH-first project hook.** Cursor's plugin is not built by this package, so `init`
+  - **grok — the plugin ships the hook.** Grok loads the plugin's `hooks/hooks.json` SessionStart
+    command, the same shape claude uses. `init` writes no project hook and reports `provided by
+    plugin`. A cursor alias resolved to grok takes this path, not cursor's project file, and removes
+    a cyberlegion project hook an earlier init wrote into `.cursor/hooks.json`, so that leftover
+    does not fire beside the plugin hook.
+  - **cursor — a PATH-first project hook, and only when the grok executable does not resolve.**
+    Cursor's plugin is not built by this package, so `init`
     registers into `.cursor/hooks.json` `if command -v cyberlegion >/dev/null 2>&1; then cyberlegion
     mail hook --event <event>; else npx -y cyberlegion[@<pin>] mail hook --event <event>; fi`. A
     `cyberlegion` on PATH (a spawned unit's shim, or a deliberate install) wins; the npx fallback runs
@@ -87,10 +96,9 @@ which harness it runs under:
   and its final newline, and refuses a malformed `autoMode` the same way `--allow-cli` refuses a
   malformed `permissions.allow`. Both flags are claude-only and consent-gated like `--allow-cli`.
 - **init auto-detects; installation is otherwise explicit** — `init` adds auto-detection and an
-  owner-binding next-step for onboarding, on top of the low-level installer (see the TODO above for
-  where that installer's own pending scenarios currently live). `init` never chooses a harness by
-  guessing: when nothing detects and no `--agent` is given, it throws asking for `--agent` rather
-  than picking one.
+  owner-binding next-step for onboarding. The per-harness installer lives in this node, and its
+  scenarios are in `init.feature`. `init` never chooses a harness by guessing: when nothing detects
+  and no `--agent` is given, it throws asking for `--agent` rather than picking one.
 - **init points at owner binding when none is bound** — after registering, when no standing owner
   inbox exists yet, `init` emits a next-step toward minting and binding the durable owner inbox
   (`unit register --standing` / `attach`); when a standing owner already exists it emits no such
@@ -109,15 +117,14 @@ which harness it runs under:
 multiplexer/harness self-diagnosis via `mux doctor` (`mux/`, which also reports the permission rule
 read-only); minting the standing owner inbox and
 binding the main pane (`unit/registry` / `attach/`); the user-facing interactive ask (the
-`init-cyberlegion` plugin skill that wraps this verb). This node owns only the auto-detecting
-hook-registration entry point and its owner-binding advice — plus, pending CR-2 resolution #2, the
-low-level per-harness installer it will absorb (see the TODO above).
+`init-cyberlegion` plugin skill that wraps this verb). This node owns the auto-detecting
+hook-registration entry point, the per-harness installer, and the owner-binding advice.
 
 Every scenario in [`init.feature`](./init.feature) maps to one of these behaviors:
 
 | Behavior | What it covers |
 |---|---|
-| **resolve + register** | auto-detect harness (or `--agent`); leave the hook to the plugin for claude/codex, register the PATH-first SessionStart hook for cursor |
+| **resolve + register** | auto-detect harness (or `--agent`); leave the hook to the plugin for claude, codex, and grok; register the PATH-first SessionStart hook for cursor only when the grok executable does not resolve |
 | **pin** | `--pin` pins only cursor's npx fallback; a malformed pin is rejected before anything is written |
 | **auto-detect vs explicit** | `--agent` overrides + is validated; undetectable with no `--agent` throws asking for it, never guesses |
 | **permission rule** | report the Claude Code allow rules for the CLI's four forms; `--allow-cli` merges in the missing ones, never clobbering a file; claude only |

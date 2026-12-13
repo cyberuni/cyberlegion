@@ -13,8 +13,9 @@ command that launches a harness session carrying them. Callers are routing layer
 `unit spawn` verb; a person reaches it through `agent list`, `show`, `resolve`, and `path` to look at
 a def before anything is launched. The problem it solves is that a def is plain text, while every
 harness wants its model, effort, and system prompt spelled its own way on its own command line —
-and one harness, cursor, has no command-line place for a system prompt at all, so its def's
-instructions are handed back for the brief instead.
+and one harness, cursor, has no command-line place for a system prompt when the `grok` executable
+does not resolve, so its def's instructions are then handed back for the brief instead. When the
+executable resolves, that cursor tag is the grok launch, and the instructions go on `--rules`.
 
 **Non-goals** — deciding *how* a def should run (warm peer, inline, or cold subagent); launching
 anything (the launch command is a string, never executed here); building a cold subagent's
@@ -23,10 +24,11 @@ instruction; and finding defs by any plugin's directory convention.
 **Key terms** — **def**: one agent-definition `.md` file. **Frontmatter**: the `---`-fenced block
 of `key: value` tags at the top of a def; the text after it is the def's **instructions**.
 **Routing tags**: `harness`, `warm`, and `interactive`, which only cyberlegion reads. **Harness**:
-the agent CLI a session runs in (`claude`, `cursor`, `codex`). **Effort control**: the harness's
-own way of setting reasoning effort, which differs per harness. **Instruction channel**: the
-harness's own way of taking a def's instructions — a flag on claude, a config override on codex, and
-none on cursor, whose instructions travel in the brief.
+the agent CLI a session runs in (`claude`, `cursor`, `codex`, and `grok` when the `grok` executable
+resolves on PATH). **Effort control**: the harness's own way of setting reasoning effort, which
+differs per harness. **Instruction channel**: the harness's own way of taking a def's instructions —
+a flag on claude, a config override on codex, `--rules` on grok, and, only when the `grok`
+executable does not resolve, none on cursor, whose instructions then travel in the brief.
 
 Resolve a universal agent-definition `.md` file (YAML frontmatter + Markdown body, as used under
 `.agents/agents/*.md` and `plugins/*/agents/*.md`) into a machine payload or a channel launch command.
@@ -53,21 +55,24 @@ surface that inspects a def before that:
   is the only way a plugin-scoped def (`plugins/<plugin>/agents/*.md`) is ever resolved —
   cyberlegion never walks a plugin's own directory convention itself.
 - **Frontmatter tags parse into typed fields** — `name`, `description`, `model`, `effort` (ordinary
-  agent-def tags) and `harness` (`claude`|`cursor`|`codex`), `warm`, `interactive` (cyberlegion-only
-  routing tags, booleans) are each read off the top-level frontmatter block. A `harness` outside
-  those three throws, naming the value and the valid set — a typo has no binary to launch. A folded
+  agent-def tags) and `harness` (`claude`, `cursor`, `codex`, and `grok` when the `grok` executable
+  resolves on PATH), `warm`, `interactive` (cyberlegion-only routing tags, booleans) are each read
+  off the top-level frontmatter block. A `harness` outside the names this machine accepts throws,
+  naming the value and the valid set — a typo has no binary to launch. A folded
   `>` or literal `|` block scalar is supported. A tag the def omits resolves to `undefined` — `warm`
   and `interactive` included, so a def opts in to either explicitly — rather than raising an error or
   taking a guessed default; only a wholly unresolvable name/file, or an unknown `harness`, raises.
 - **A def missing `model` is not an error** — resolution still succeeds; the model field is absent
   and a launch/realize step applies its own harness default rather than the resolver inventing one.
 - **realizeLaunch turns a def into a CHANNEL launch invocation** — applies the def's `model` +
-  `instructions` (and any `harness`) into the harness's own launch command (`claude`/`cursor-agent`/
+  `instructions` (and any `harness`) into the harness's own launch command (`claude`/`cursor-agent`/`grok`/
   `codex`), for the warm-peer / channel family. An explicit `model`/`effort`/`harness` override (passed
   by the caller) wins over the def's own tags, which win over the harness default (`claude`). A def's
   `effort` travels through each harness's own effort control, since no two spell it alike: `claude
   --effort <level>`; codex's config override `-c model_reasoning_effort="<level>"` (it has no
-  dedicated flag); cursor's flat model id, `--model '<model>-<level>'`. Cursor has no effort flag,
+  dedicated flag); grok's `--effort <level>` (and `--model` beside it); cursor's flat model id,
+  `--model '<model>-<level>'`, and only when the `grok` executable does not resolve. When it does,
+  a cursor def is the grok launch. Cursor, on a machine where it does not, has no effort flag,
   and the `<model>[effort=<level>]` bracket parameter its `--help` documents is refused as an unknown
   model by cursor-agent 2026.09.26 (#72); `cursor-agent models` lists effort baked into flat ids
   (`claude-opus-5-high`) instead. So a cursor def with a `model` and an `effort` launches the listed
@@ -84,15 +89,18 @@ surface that inspects a def before that:
   caller to warn about and report. It never throws — cursor always has a default model to launch. A def with no
   `effort` carries no effort control at all; the harness default applies. A def's `instructions`
   body likewise travels through each harness's own instruction channel, since only claude has an
-  append-to-system-prompt flag: `claude --append-system-prompt '<body>'`; codex's config override
+  append-to-system-prompt flag: `claude --append-system-prompt '<body>'`; grok's `--rules '<body>'`;
+  codex's config override
   `-c developer_instructions="<body>"` (no dedicated flag; the value is a TOML basic string, so a
   multi-line body or one carrying quotes and backslashes arrives intact, and it adds to codex's own
-  base instructions rather than replacing them). Cursor's CLI has **no** instruction channel —
-  no flag, no config override — so for cursor the realized launch carries no instruction argument
-  and instead **hands the body to the brief** (a returned `briefInstructions` field), which
-  `unit spawn` writes in front of the task under its own heading (`unit/lifecycle`). That demotes
-  the instructions from a system prompt to the peer's first user turn; the heading makes the
-  demotion visible rather than silent. Claude and codex never hand instructions to the brief, and a
+  base instructions rather than replacing them). When the `grok` executable does not resolve,
+  cursor's CLI has **no** instruction channel — no flag, no config override — so for cursor the
+  realized launch carries no instruction argument and instead **hands the body to the brief** (a
+  returned `briefInstructions` field), which `unit spawn` writes in front of the task under its own
+  heading (`unit/lifecycle`). That demotes the instructions from a system prompt to the peer's first
+  user turn; the heading makes the demotion visible rather than silent. When the executable resolves,
+  cursor is the grok launch and the body is `--rules`, never a brief hand-off. Claude, codex, and
+  grok never hand instructions to the brief, and a
   def whose body is empty carries no instruction argument and hands nothing to the brief on any
   harness. This realizes
   the **channel** (warm-peer) launch only; a caller composing a cold Task subagent builds that
@@ -123,7 +131,7 @@ Every scenario in [`agent.feature`](./agent.feature) maps to one of these behavi
 | **resolve an exact file** | `agent resolve --file` / `unit spawn --agent-file` / `file` bypasses name search; plugin-scoped defs |
 | **frontmatter tags parse into typed fields** | model/effort/harness/warm/interactive; folded block scalar; missing tags stay undefined |
 | **a def missing model is not an error** | resolution succeeds; harness default applies later |
-| **realizeLaunch** | per-harness channel launch command; explicit override precedence; per-harness effort control, cursor's effort-not-applied launch with no model, effort override; per-harness instruction channel, cursor's instructions handed to the brief |
+| **realizeLaunch** | per-harness channel launch command; explicit override precedence; per-harness effort control; cursor's effort-not-applied launch with no model only when the grok executable does not resolve; grok's `--effort` and `--rules`, which a cursor tag uses when the executable resolves |
 | **agent list / show / resolve / path** | empty state; truncation + `--full`; JSON payload; bad-name fail-loud |
 
 ## Control Flow
@@ -163,7 +171,10 @@ graph TD
   TAG -->|scalar value| SCALAR[typed field: string, or true/false for warm and interactive]
   TAG -->|folded or literal block scalar| BLOCK[indented lines joined into one string]
   TAG -->|tag absent| ABSENT[field left undefined, never a guessed default]
-  TAG -->|harness outside claude, cursor, codex| BADHARNESS[throw naming the value and the valid set]
+  TAG -->|resolver accepts the name grok| GROK[typed field: harness grok]
+  TAG -->|resolver rejects the name grok| BADHARNESS
+  TAG -->|harness outside the names this machine accepts| BADHARNESS[throw naming the value and the valid set]
+  GROK --> DEF
   SCALAR --> DEF[AgentDef]
   BLOCK --> DEF
   ABSENT --> DEF
@@ -173,8 +184,9 @@ graph TD
 
 An absent tag is not an error for any field, `model` included: the def still resolves, and the
 launch step (sub-graph 3) applies the harness default. A missing `name` falls back to the file
-stem. An unknown `harness` value is the one tag that fails a resolve: it has no launch binary, so
-it throws here rather than reaching a launch command. Every other failure is one of sub-graph 1's
+stem. A `harness` this machine does not accept is the one tag that fails a resolve: it has no launch
+binary, so it throws here rather than reaching a launch command. `grok` is accepted when the `grok`
+executable resolves, and rejected when it does not. Every other failure is one of sub-graph 1's
 three throws.
 
 ### 3 — Realize a channel launch command
@@ -187,9 +199,15 @@ graph TD
   HARNESS -->|override given| OVH[override harness]
   HARNESS -->|no override, def tag set| DEFH[def harness]
   HARNESS -->|neither| DEFAULT[claude]
-  OVH --> BINARY[that harness's launch binary]
-  DEFH --> BINARY
+  OVH --> RESOLVED{the registry resolver's result for that harness name}
+  DEFH --> RESOLVED
+  RESOLVED -->|returned harness grok| GROK[binary grok]
+  RESOLVED -->|returned harness claude, cursor, or codex| BINARY[that harness's launch binary]
   DEFAULT --> BINARY
+  GROK --> GMODEL{model and effort on the grok launch}
+  GMODEL --> GEFF{an effort is set?}
+  GEFF -->|yes| GROKFLAG["--model when set, and --effort"]
+  GEFF -->|no| NOEFFORT
   BINARY --> MODEL{model and effort: each its override, else the def tag}
   MODEL --> KIND{harness kind}
   KIND -->|claude or codex| FLAGMODEL[--model when a model is set]
@@ -197,7 +215,7 @@ graph TD
   EFFORT -->|no| NOEFFORT[no effort control at all]
   EFFORT -->|yes, claude| CLAUDE[--effort level]
   EFFORT -->|yes, codex| CODEX[-c model_reasoning_effort=level]
-  KIND -->|cursor| CURSOR{effort and model?}
+  KIND -->|returned harness cursor| CURSOR{effort and model?}
   CURSOR -->|effort, no model| DROPPED[no --model, no effort; effortNotApplied names the level]
   CURSOR -->|no effort| NOEFFORT
   CURSOR -->|effort and a model| LISTED{the lister lists model-level, or the model itself ending -level?}
@@ -206,23 +224,29 @@ graph TD
   NOEFFORT --> INSTR{instructions: body and harness}
   CLAUDE --> INSTR
   CODEX --> INSTR
+  GROKFLAG --> INSTR
   FLAT --> INSTR
   UNLISTED --> INSTR
   DROPPED --> INSTR
   INSTR -->|empty body, any harness| NOINSTR[no instruction argument, nothing handed to the brief]
   INSTR -->|claude| APPEND[--append-system-prompt body, single-quoted so shell syntax is inert]
   INSTR -->|codex| DEVINSTR[-c developer_instructions=body as one TOML basic string, single-quoted]
-  INSTR -->|cursor| TOBRIEF[no instruction argument; body returned as briefInstructions]
+  INSTR -->|grok| RULES[--rules body, nothing handed to the brief]
+  INSTR -->|returned harness cursor| TOBRIEF[no instruction argument; body returned as briefInstructions]
   NOINSTR --> COMMAND[launch command string]
   APPEND --> COMMAND
   DEVINSTR --> COMMAND
+  RULES --> COMMAND
   TOBRIEF --> COMMAND
 ```
 
 The override precedence is one rule for `harness`, `model`, and `effort`: an explicit override
 beats the def's tag, which beats the harness default. The command reports the model and effort it
-launched with, whichever source won. Only a cursor launch returns `briefInstructions`; `unit spawn`
-writes them in front of the brief (the `unit/lifecycle` node owns that brief file).
+launched with, whichever source won. A cursor tag is the grok binary when the registry resolver returns grok for that name, and only
+then does the launch take `--effort` and `--rules`. Only a launch whose returned harness is cursor
+returns `briefInstructions`; `unit spawn` writes them in front of the brief (the `unit/lifecycle`
+node owns that brief file). The parse graph accepts a `harness: grok` tag when that same resolver
+accepts the name, and rejects it when the resolver rejects it.
 
 `unit spawn` enters this sub-graph through `resolveSpawnLaunch`, which passes its `--harness`,
 `--model`, and `--effort` flags as the overrides. With no def, a `--model` or `--effort` on a bare
@@ -282,7 +306,10 @@ different path class.
 | `TAG → SCALAR` | each scalar tag in turn: model, effort, harness, warm, interactive | `a scalar frontmatter tag parses into its typed field` |
 | `TAG → BLOCK` | a folded `>` description over several indented lines | `a folded > block-scalar description spanning multiple lines parses into one string` |
 | `TAG → ABSENT` | the routing tags harness, warm, and interactive absent | `a tag the def omits resolves to undefined rather than a guessed default` |
-| `TAG → BADHARNESS` | a `harness` value outside the known three | `an unknown harness tag fails resolution naming the tag and the valid harnesses` |
+| `TAG → BADHARNESS` | `harness: claud`, grok executable does not resolve | `an unknown harness tag fails resolution naming the tag and the valid harnesses` |
+| `TAG → BADHARNESS` | `harness: claud`, grok executable resolves | `an unknown harness tag names grok among the valid harnesses when the grok executable resolves` |
+| `TAG → GROK` | `harness: grok`, grok executable resolves | `a grok harness tag resolves when the grok executable resolves` |
+| `TAG → BADHARNESS` | `harness: grok`, grok executable does not resolve | `a grok harness tag is rejected when the grok executable does not resolve` |
 
 ### a def missing model is not an error
 
@@ -294,7 +321,8 @@ different path class.
 
 | Edge | Path (Given) | Scenario |
 |---|---|---|
-| `DEFH → BINARY` | each harness tag in turn, no override | `realizeLaunch maps a harness tag to its own launch binary` |
+| `DEFH → BINARY` | each harness tag in turn, grok executable does not resolve, no override | `realizeLaunch maps a harness tag to its own launch binary` |
+| `RESOLVED → GROK` | resolver returned grok, for a grok tag or a cursor tag | `realizeLaunch maps grok and the cursor alias to the grok binary when the grok executable resolves` |
 | `HARNESS → DEFAULT` | no harness tag and no harness override | `realizeLaunch defaults to claude when neither the def nor an override sets a harness` |
 | `MODEL → KIND` | the def's own model, no override | `realizeLaunch applies the def's own model and instructions` |
 | `MODEL → KIND` | an effort override over the def's own effort | `an explicit effort override wins over the def's own effort` |
@@ -302,19 +330,25 @@ different path class.
 | `INSTR → APPEND` | instructions carrying quotes and a `$()` sequence | `instructions containing shell-special characters are safely quoted` |
 | `EFFORT → {CLAUDE, CODEX}` | each of claude and codex, a model and an effort | `realizeLaunch carries the def's effort in the harness's own effort control` |
 | `EFFORT → NOEFFORT`, `CURSOR → NOEFFORT` | each harness in turn, a model and no effort | `a def with no effort launches with no effort control on any harness` |
-| `CURSOR → LISTED`, `LISTED → FLAT` | cursor, an effort, a bare model, and `<model>-<level>` listed | `a cursor effort launches the flat model id cursor lists for that model and level` |
-| `LISTED → FLAT` | cursor, an effort, and a listed model already ending `-<level>` | `a cursor model that already names the effort level launches as it is` |
-| `LISTED → UNLISTED` | cursor, an effort, a model with no listed flat id, an empty listing, or a bracketed model | `a cursor effort with no listed flat id launches the model without the effort and reports it not applied` |
-| `CURSOR → LISTED` only | each harness and model/effort combination in turn, a recording lister | `realizeLaunch consults the cursor model lister only for a cursor launch with both a model and an effort` |
-| `CURSOR → DROPPED` | cursor, an effort, and no model | `a cursor effort with no model launches at the harness default and reports the effort not applied` |
+| `CURSOR → LISTED`, `LISTED → FLAT` | cursor, an effort, a bare model, and `<model>-<level>` listed, grok executable does not resolve | `a cursor effort launches the flat model id cursor lists for that model and level` |
+| `LISTED → FLAT` | cursor, an effort, and a listed model already ending `-<level>`, grok executable does not resolve | `a cursor model that already names the effort level launches as it is` |
+| `LISTED → UNLISTED` | cursor, an effort, a model with no listed flat id, grok executable does not resolve | `a cursor effort with no listed flat id launches the model without the effort and reports it not applied` |
+| `CURSOR → LISTED` only | each harness and model/effort combination in turn, grok executable does not resolve, a recording lister | `realizeLaunch consults the cursor model lister only for a cursor launch with both a model and an effort` |
+| `CURSOR → DROPPED` | cursor, an effort, and no model, grok executable does not resolve | `a cursor effort with no model launches at the harness default and reports the effort not applied` |
+| `GEFF → GROKFLAG` | grok, a model and an effort, grok executable resolves | `a grok effort is an effort flag and does not consult the cursor model lister` |
+| `GEFF → GROKFLAG` | cursor, a model and an effort, grok executable resolves | `a cursor def's effort is a grok effort flag when the grok executable resolves` |
+| `GEFF → GROKFLAG` | cursor, an effort and no model, grok executable resolves | `a cursor effort with no model is a grok effort flag when the grok executable resolves` |
 | `INSTR → {APPEND, DEVINSTR}` | each of claude and codex, a one-line body | `realizeLaunch carries the def's instructions in the harness's own instruction channel` |
 | `INSTR → DEVINSTR`, barred `INSTR → APPEND` | codex, a one-line body | `a codex def's instructions never reach codex as the claude-only flag` |
 | `INSTR → DEVINSTR` | codex, a two-line body with a double quote and a backslash | `codex instructions spanning lines with quotes and backslashes arrive as one exact TOML string` |
 | `INSTR → NOINSTR` | each of claude and codex, an empty body | `a def with an empty instructions body carries no instruction argument` |
-| `INSTR → TOBRIEF` | cursor, a one-line body | `a cursor def's instructions are handed to the brief, not the launch command` |
-| `INSTR → NOINSTR` | cursor, an empty body | `a cursor def with an empty instructions body hands nothing to the brief` |
+| `INSTR → TOBRIEF` | cursor, a one-line body, grok executable does not resolve | `a cursor def's instructions are handed to the brief, not the launch command` |
+| `INSTR → NOINSTR` | cursor, an empty body, grok executable does not resolve | `a cursor def with an empty instructions body hands nothing to the brief` |
 | barred `{APPEND, DEVINSTR} → brief` | each of claude and codex, a one-line body, checked for a brief hand-off | `a claude or codex def's instructions stay in the launch command and never reach the brief` |
-| `HARNESS → OVH` then `INSTR → TOBRIEF` | a claude def with a one-line body and a cursor harness override | `an override to cursor moves a claude def's instructions from the command to the brief` |
+| `INSTR → RULES` | grok, a one-line body, grok executable resolves | `a grok def's instructions are rules and never reach the brief` |
+| `INSTR → RULES` | cursor, a one-line body, grok executable resolves | `a cursor def's instructions are rules on grok when the grok executable resolves` |
+| `HARNESS → OVH` then `INSTR → RULES` | a claude def, a cursor override, grok executable resolves | `an override to cursor is a grok launch when the grok executable resolves` |
+| `HARNESS → OVH` then `INSTR → TOBRIEF` | a claude def with a one-line body and a cursor harness override, grok executable does not resolve | `an override to cursor moves a claude def's instructions from the command to the brief` |
 
 ### agent list / show / resolve / path
 
@@ -322,7 +356,7 @@ different path class.
 |---|---|---|
 | `LIST → EMPTY` | no `.agents/agents/` directory, or an empty one | `agent list reports a definitive empty state when no defs exist` |
 | `LIST → ROWS` | two defs under `.agents/agents/` | `agent list rows show name, model, and harness for every resolvable def` |
-| `LIST → FAIL` | two defs, one with a `harness` value outside the known three | `agent list fails loud when any def carries an unknown harness` |
+| `LIST → FAIL` | two defs, one with a harness value outside the names this machine accepts | `agent list fails loud when any def carries an unknown harness` |
 | `SHOW → TRUNC` | a def with a long instructions body | `agent show prints the resolved routing fields and a truncated instructions body` |
 | `SHOW → FULL` | a def with a long instructions body, `--full` | `agent show --full prints the entire instructions body` |
 | `TRUNC → PLACEHOLDER` | a def with no model tag | `agent show reflects a missing model as the harness-default note, not an error` |
