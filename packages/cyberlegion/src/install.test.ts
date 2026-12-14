@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeEach, describe, expect, it } from 'vitest'
@@ -237,5 +237,44 @@ describe('cursor: a PATH-first project hook', () => {
 			encoding: 'utf8',
 		})
 		expect(res.stdout).toBe('npx -y cyberlegion mail hook --event SessionStart\n')
+	})
+})
+
+// The project config is written the way the repository's own formatter writes it, so a config
+// cyberlegion touches does not fail the repository's format check (#319).
+describe('config formatting', () => {
+	const seed = () =>
+		writeCfg('.claude/settings.json', {
+			model: ['a', 'b'],
+			hooks: {
+				SessionStart: [{ hooks: [{ type: 'command', command: 'cyberlegion mail hook --event SessionStart' }] }],
+			},
+		})
+
+	it('writes a short array on one line when the repository formats with biome', () => {
+		mkdirSync(join(dir, 'node_modules', '.bin'), { recursive: true })
+		symlinkSync(
+			join(import.meta.dirname, '..', '..', '..', 'node_modules', '.bin', 'biome'),
+			join(dir, 'node_modules', '.bin', 'biome'),
+		)
+		writeFileSync(join(dir, 'biome.json'), JSON.stringify({ formatter: { indentStyle: 'space', indentWidth: 2 } }))
+		seed()
+		install('claude', dir)
+		const text = readFileSync(join(dir, '.claude/settings.json'), 'utf8')
+		expect(text).toContain('"model": ["a", "b"]')
+	})
+
+	it('falls back to the .editorconfig indent when the repository has no formatter', () => {
+		writeFileSync(join(dir, '.editorconfig'), 'root = true\n[*]\nindent_style = space\nindent_size = 4\n')
+		seed()
+		install('claude', dir)
+		const text = readFileSync(join(dir, '.claude/settings.json'), 'utf8')
+		expect(text).toMatch(/\n {4}"model": \[\n {8}"a",/)
+	})
+
+	it('falls back to tabs with no formatter and no .editorconfig', () => {
+		seed()
+		install('claude', dir)
+		expect(readFileSync(join(dir, '.claude/settings.json'), 'utf8')).toMatch(/\n\t"model": \[\n\t\t"a",/)
 	})
 })

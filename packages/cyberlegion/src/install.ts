@@ -1,5 +1,6 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { writeJsonFile } from 'cyber-agentkit'
 import type { Harness } from './identity.ts'
 import type { HookEvent } from './runtime/inject-inbox.ts'
 
@@ -86,9 +87,10 @@ function readJson(file: string): Record<string, unknown> {
 	}
 }
 
+// Written the way the repository's own formatter would write it (#319), so a config this touches
+// does not fail the repository's format check.
 function writeJson(file: string, data: unknown): void {
-	mkdirSync(dirname(file), { recursive: true })
-	writeFileSync(file, `${JSON.stringify(data, null, 2)}\n`)
+	writeJsonFile(file, data)
 }
 
 /**
