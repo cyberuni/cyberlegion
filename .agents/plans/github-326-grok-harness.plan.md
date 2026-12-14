@@ -10,7 +10,7 @@ todos:
   - content: "deliver: detection, launch, deprecation on stderr, grok effort and rules, reset, init"
     status: completed
   - content: "impl gate: cold impl-judge, every frozen scenario's verification passing"
-    status: pending
+    status: completed
   - content: "handoff: PR against main, Closes #326"
     status: pending
 ---
@@ -35,23 +35,15 @@ grok executable does not resolve, and the installed machine is a new scenario.
 
 ## NEXT
 
-Deliver is in. The four suites stay frozen. Next is the impl gate: a cold impl-judge, every frozen
-scenario's verification passing.
+The impl gate passed on round 4. Next is handoff: a PR against main that closes #326.
+
+The env signal for grok was revised after cyber-agentkit 2.27.0: it is the Grok Build session signal
+that cyber-agentkit's detectHarness counts (GROK_AGENT=1), not any GROK* key, with the user's
+clearance (ledger seq 3).
 
 Held observations:
 
-- Grok's folder-trust keys are unstated. Do not retrofit a PATH exclusion into the frozen general trust Given.
-- The spawn graph reuses the id SPR for both the --repo guard and the first-turn ring. Pre-existing. Not this change.
-
-Observations from that judge, held out of the spec:
-
 - Grok's folder-trust keys are unstated. The trust outline still names Claude Code, Codex, and cursor-agent.
-- Held, not specified, until the keys are known.
-
-Readings written into the draft, from issue 326 and the installed grok CLI:
-
-- Installed means the `grok` executable resolves on PATH.
-- Deprecation is stderr only. The recorded harness is grok. Stdout stays the machine result.
-- A `GROK*` env key is read before a `CURSOR*` key. Both set records grok and does not say cursor is deprecated.
-- Pane command `agent` is grok with no deprecation when the executable resolves, and cursor when it does not. `cursor-agent` is the deprecated alias.
-- Grok's launch takes `--model` and `--effort`. Instructions go on `--rules`. `unit clear` types `/new`. `init` leaves grok's hook to the plugin.
+- The spawn graph reuses the id SPR for both the --repo guard and the first-turn ring. Pre-existing.
+- Many older scenarios in the four suites are bound only by describe titles, so the scenario bridge
+  binds none of them. A test-naming fix, separate from this change.
