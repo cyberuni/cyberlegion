@@ -97,6 +97,17 @@ describe('init resolves the harness and leaves the hook to the plugin where it s
 	})
 })
 
+describe('init for cursor when the grok executable does not resolve', () => {
+	it('init for cursor registers a PATH-first SessionStart hook', () => {
+		const dir = freshProjectDir()
+		const res = legionOut(['init', '--agent', 'cursor', '--dir', dir])
+		expect(res.status).toBe(0)
+		expect(res.stdout).toContain('harness cursor')
+		expect(res.stderr).not.toMatch(/deprecated/)
+		expect(readCfg(dir, '.cursor/hooks.json').hooks.sessionStart).toEqual([{ command: PATH_FIRST }])
+	})
+})
+
 describe('init installs into the directory named by --dir', () => {
 	it('writes into the target directory, not the current one', () => {
 		const target = freshProjectDir()

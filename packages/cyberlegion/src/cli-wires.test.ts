@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { DELIVERY_DOORBELL } from './console/doorbell.ts'
 import { registerProject } from './project.ts'
+import { LAUNCH_MAP } from './session.ts'
 import { FileStore } from './store/file-store.ts'
 
 // The CLI option wires, driven through the real Commander program in-process. Round 12 moved the
@@ -25,12 +26,14 @@ vi.mock('./session.ts', async () => ({
 	readUnit: (...a: unknown[]) => readUnit(...a),
 }))
 const fillConversations = vi.fn()
+const reconcileUnits = vi.fn((..._a: unknown[]): unknown[] => [])
 /** In-process CLI inherits this machine's PATH; the frozen cursor-effort scenarios Given grok is
  * absent. Tests that need the installed machine opt in. */
 const grokOnPath = vi.fn(() => false)
 vi.mock('./identity.ts', async () => ({
 	...(await vi.importActual<typeof import('./identity.ts')>('./identity.ts')),
 	fillConversations: (...a: unknown[]) => fillConversations(...a),
+	reconcile: (...a: unknown[]) => reconcileUnits(...a),
 	grokExecutableResolves: () => grokOnPath(),
 }))
 const listCursorModels = vi.fn((): string[] => [])
@@ -44,6 +47,7 @@ let space: string
 beforeEach(() => {
 	vi.clearAllMocks()
 	grokOnPath.mockReturnValue(false)
+	reconcileUnits.mockImplementation(() => [])
 	space = join(mkdtempSync(join(tmpdir(), 'cl-wires-')), 'hub')
 	spawnAndWake.mockResolvedValue({ agent: { id: 'p1', handle: 'p1' }, pane: '%9', launch: 'claude', rung: true })
 	decommission.mockReturnValue({ id: 'p1', worktreeRemoved: false, paneTornDown: false })
@@ -343,6 +347,12 @@ describe('spec:cyberlegion/unit/lifecycle', () => {
 		expect(printed(log)).toContain('effort: high (not applied)')
 	}
 
+	/** The binary a spawn input launches: the def's composed command when it has one, else the
+	 * harness's own entry in the launch map `spawn` falls back to. */
+	function launchBinary(input: { harness?: string; command?: string }): string | undefined {
+		return (input.command ?? LAUNCH_MAP[input.harness as keyof typeof LAUNCH_MAP])?.split(/\s+/)[0]
+	}
+
 	function warned(err: ReturnType<typeof captureStdout>): string {
 		return err.mock.calls.map((c) => String(c[0])).join('\n')
 	}
@@ -443,7 +453,7 @@ describe('spec:cyberlegion/unit/lifecycle', () => {
 		await cli(['unit', 'spawn', '--harness', 'cursor', '--task', 't'])
 		const input = spawnAndWake.mock.calls[0]?.[1] as { harness?: string; command?: string }
 		expect(input.harness).toBe('cursor')
-		expect((input.command ?? 'cursor-agent').startsWith('cursor-agent')).toBe(true)
+		expect(launchBinary(input)).toBe('cursor-agent')
 		expect(warned(err)).not.toMatch(/deprecated/)
 	})
 
@@ -453,7 +463,7 @@ describe('spec:cyberlegion/unit/lifecycle', () => {
 		await cli(['unit', 'spawn', '--harness', 'grok', '--task', 't'])
 		const input = spawnAndWake.mock.calls[0]?.[1] as { harness?: string; command?: string }
 		expect(input.harness).toBe('grok')
-		expect((input.command ?? 'grok').startsWith('grok')).toBe(true)
+		expect(launchBinary(input)).toBe('grok')
 		expect(warned(err)).not.toMatch(/deprecated/)
 	})
 
@@ -463,7 +473,7 @@ describe('spec:cyberlegion/unit/lifecycle', () => {
 		await cli(['unit', 'spawn', '--harness', 'cursor', '--task', 't'])
 		const input = spawnAndWake.mock.calls[0]?.[1] as { harness?: string; command?: string }
 		expect(input.harness).toBe('grok')
-		expect((input.command ?? 'grok').startsWith('grok')).toBe(true)
+		expect(launchBinary(input)).toBe('grok')
 		expect(warned(err)).toMatch(/cursor is deprecated/)
 	})
 })
@@ -518,6 +528,30 @@ describe('spec:cyberlegion/service/lease — `service start` spawns at most once
 })
 
 describe('spec:cyberlegion/unit/registry CLI wires', () => {
+	// A herdr pane cannot be stood up in-process, so `reconcile` is the seam: the domain test in
+	// identity.test.ts proves it fires `onDeprecatedCursor` for a cursor-agent pane that adopts as grok;
+	// this proves `unit who --reconcile` wires that callback to stderr and never to stdout.
+	it('unit who --reconcile says cursor is deprecated on stderr, not stdout, when reconcile reports the alias', async () => {
+		reconcileUnits.mockImplementation((_ctx, opts) => {
+			;(opts as { onDeprecatedCursor?: () => void }).onDeprecatedCursor?.()
+			return []
+		})
+		const log = captureStdout()
+		const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+		await cli(['unit', 'who', '--reconcile'])
+		expect(reconcileUnits).toHaveBeenCalledTimes(1)
+		expect(err.mock.calls.map((c) => String(c[0])).join('\n')).toMatch(/cursor is deprecated/)
+		expect(printed(log)).not.toMatch(/deprecated/)
+	})
+
+	it('unit who --reconcile says nothing about cursor when reconcile does not report the alias', async () => {
+		const log = captureStdout()
+		const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+		await cli(['unit', 'who', '--reconcile'])
+		expect(err.mock.calls.map((c) => String(c[0])).join('\n')).not.toMatch(/deprecated/)
+		expect(printed(log)).not.toMatch(/deprecated/)
+	})
+
 	it('who fills unit conversations from the multiplexer before listing (#242)', async () => {
 		captureStdout()
 		await cli(['unit', 'who'])

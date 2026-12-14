@@ -931,11 +931,32 @@ describe('spec:cyberlegion/identity', () => {
 			expect(loadAgent(store, rec.id)?.status).toBe('exited')
 		})
 
+		/** Adopt one herdr pane running `agent`; returns the minted record and whether the deprecation callback fired. */
+		function adoptPane(agent: string, grokResolves: boolean) {
+			const exec = herdrListExec([{ pane_id: 'w3:p9', agent, cwd: '/work/x' }])
+			let deprecated = false
+			const changed = reconcile(
+				{ store, env: herdrEnv, exec, now: () => FRESH, grokResolves },
+				{
+					adopt: true,
+					onDeprecatedCursor: () => {
+						deprecated = true
+					},
+				},
+			)
+			return { changed, deprecated }
+		}
+		const minted = (harness: string) => ({
+			harness,
+			status: 'active',
+			lastSeen: new Date(FRESH).toISOString(),
+		})
+
 		it('reconcile adopts a herdr pane running grok as grok when the grok executable resolves', () => {
-			const exec = herdrListExec([{ pane_id: 'w3:p9', agent: 'grok', cwd: '/work/x' }])
-			const changed = reconcile({ store, env: herdrEnv, exec, now: () => FRESH, grokResolves: true }, { adopt: true })
+			const { changed, deprecated } = adoptPane('grok', true)
 			expect(changed).toHaveLength(1)
-			expect(changed[0]?.harness).toBe('grok')
+			expect(changed[0]).toMatchObject(minted('grok'))
+			expect(deprecated).toBe(false)
 		})
 
 		it('reconcile does not adopt a herdr pane running grok when the grok executable does not resolve', () => {
@@ -945,18 +966,9 @@ describe('spec:cyberlegion/identity', () => {
 		})
 
 		it('reconcile adopts a herdr pane running cursor-agent as grok and says cursor is deprecated when the grok executable resolves', () => {
-			const exec = herdrListExec([{ pane_id: 'w3:p9', agent: 'cursor-agent', cwd: '/work/x' }])
-			let deprecated = false
-			const changed = reconcile(
-				{ store, env: herdrEnv, exec, now: () => FRESH, grokResolves: true },
-				{
-					adopt: true,
-					onDeprecatedCursor: () => {
-						deprecated = true
-					},
-				},
-			)
-			expect(changed[0]?.harness).toBe('grok')
+			const { changed, deprecated } = adoptPane('cursor-agent', true)
+			expect(changed).toHaveLength(1)
+			expect(changed[0]).toMatchObject(minted('grok'))
 			expect(deprecated).toBe(true)
 		})
 
@@ -978,15 +990,17 @@ describe('spec:cyberlegion/identity', () => {
 		})
 
 		it('reconcile adopts a herdr pane running agent as grok when the grok executable resolves', () => {
-			const exec = herdrListExec([{ pane_id: 'w3:p9', agent: 'agent', cwd: '/work/x' }])
-			const [rec] = reconcile({ store, env: herdrEnv, exec, now: () => FRESH, grokResolves: true }, { adopt: true })
-			expect(rec?.harness).toBe('grok')
+			const { changed, deprecated } = adoptPane('agent', true)
+			expect(changed).toHaveLength(1)
+			expect(changed[0]).toMatchObject(minted('grok'))
+			expect(deprecated).toBe(false)
 		})
 
 		it('reconcile adopts a herdr pane running agent as cursor when the grok executable does not resolve', () => {
-			const exec = herdrListExec([{ pane_id: 'w3:p9', agent: 'agent', cwd: '/work/x' }])
-			const [rec] = reconcile({ store, env: herdrEnv, exec, now: () => FRESH, grokResolves: false }, { adopt: true })
-			expect(rec?.harness).toBe('cursor')
+			const { changed, deprecated } = adoptPane('agent', false)
+			expect(changed).toHaveLength(1)
+			expect(changed[0]).toMatchObject(minted('cursor'))
+			expect(deprecated).toBe(false)
 		})
 
 		it('prune never adopts', () => {

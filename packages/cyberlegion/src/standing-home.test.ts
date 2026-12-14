@@ -131,6 +131,8 @@ describe("spec:cyberlegion/unit/registry — a standing owner's home", () => {
 		const desk = folder('keeper-desk')
 		const home = resolveHomeFlags(realExec, { standing: true, handle: 'keeper', home: desk, harness: 'grok' }, true)
 		expect(home).toEqual({ dir: desk, harness: 'grok' })
+		expect(registerStanding(ctx(), { handle: 'keeper', home }).home).toEqual({ dir: desk, harness: 'grok' })
+		expect(keeper()?.home).toEqual({ dir: desk, harness: 'grok' })
 	})
 
 	it('a home with --harness cursor records grok when the grok executable resolves', () => {

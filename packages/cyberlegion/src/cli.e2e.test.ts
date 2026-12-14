@@ -1476,6 +1476,13 @@ describe('spec:cyberlegion/unit/registry — grok replaces the cursor harness', 
 		expect(res.stderr).not.toMatch(/deprecated/)
 	})
 
+	it('a home with --harness grok records grok when the grok executable resolves', () => {
+		const { res, desk } = standingHome('grok', withGrok())
+		expect(res.status).toBe(0)
+		expect(JSON.parse(res.stdout).home).toEqual({ dir: desk, harness: 'grok' })
+		expect(res.stderr).not.toMatch(/deprecated/)
+	})
+
 	it('a home with --harness cursor records grok and says cursor is deprecated when the grok executable resolves', () => {
 		const { res, desk } = standingHome('cursor', withGrok())
 		expect(res.status).toBe(0)
