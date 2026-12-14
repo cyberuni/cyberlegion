@@ -380,8 +380,7 @@ export interface StartInput<T extends { unit: string }> extends AcquireInput {
 }
 
 export type StartResult<T> =
-	| { outcome: 'resolved' | 'starting'; view: ServiceView }
-	| { outcome: 'started'; view: ServiceView; launched: T }
+	{ outcome: 'resolved' | 'starting'; view: ServiceView } | { outcome: 'started'; view: ServiceView; launched: T }
 
 /**
  * Resolve-or-start end to end: acquire, and only when this caller wins the reservation, launch a
