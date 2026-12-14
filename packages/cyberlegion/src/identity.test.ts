@@ -1,7 +1,7 @@
 import { existsSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
 	type AgentRecord,
 	claimPresence,
@@ -340,8 +340,22 @@ describe('spec:cyberlegion/identity', () => {
 		})
 
 		it('harness detection writes no record and prints no deprecation line', () => {
-			detectHarnessResult('cursor', { ...ctx({}), grokResolves: true })
-			expect(listAgents(store)).toEqual([])
+			const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+			try {
+				const detected = detectHarnessResult('cursor', { ...ctx({}), grokResolves: true })
+				expect(detected).toEqual({ harness: 'grok', cursorAlias: true })
+				expect(listAgents(store)).toEqual([])
+				expect(err.mock.calls.map((c) => String(c[0])).join('\n')).not.toMatch(/deprecated/)
+			} finally {
+				err.mockRestore()
+			}
+		})
+
+		it('a CURSOR env var returns cursor and does not mark the cursor alias when the grok executable does not resolve', () => {
+			expect(detectHarnessResult(undefined, { ...ctx({ CURSOR_X: '1' }), grokResolves: false })).toEqual({
+				harness: 'cursor',
+				cursorAlias: false,
+			})
 		})
 
 		it('an undetectable harness requires --harness rather than guessing', () => {
@@ -944,6 +958,23 @@ describe('spec:cyberlegion/identity', () => {
 			)
 			expect(changed[0]?.harness).toBe('grok')
 			expect(deprecated).toBe(true)
+		})
+
+		it('reconcile adopts a herdr pane running cursor-agent as cursor when the grok executable does not resolve', () => {
+			const exec = herdrListExec([{ pane_id: 'w3:p9', agent: 'cursor-agent', cwd: '/work/x' }])
+			let deprecated = false
+			const changed = reconcile(
+				{ store, env: herdrEnv, exec, now: () => FRESH, grokResolves: false },
+				{
+					adopt: true,
+					onDeprecatedCursor: () => {
+						deprecated = true
+					},
+				},
+			)
+			expect(changed).toHaveLength(1)
+			expect(changed[0]).toMatchObject({ harness: 'cursor', status: 'active', lastSeen: new Date(FRESH).toISOString() })
+			expect(deprecated).toBe(false)
 		})
 
 		it('reconcile adopts a herdr pane running agent as grok when the grok executable resolves', () => {

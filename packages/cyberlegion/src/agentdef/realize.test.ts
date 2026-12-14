@@ -57,6 +57,51 @@ describe('realizeLaunch', () => {
 		expect(called).toBe(0)
 	})
 
+	it("a cursor def's effort is a grok effort flag when the grok executable resolves", () => {
+		let called = 0
+		const res = realizeLaunch(def({ harness: 'cursor', model: 'gpt-5', effort: 'high', instructions: '' }), {
+			grokResolves: true,
+			listCursorModels: () => {
+				called++
+				return []
+			},
+		})
+		expect(res.command).toMatch(/^grok /)
+		expect(res.command).toContain("--model 'gpt-5'")
+		expect(res.command).toContain("--effort 'high'")
+		expect(called).toBe(0)
+	})
+
+	it('a cursor effort with no model is a grok effort flag when the grok executable resolves', () => {
+		const res = realizeLaunch(def({ harness: 'cursor', effort: 'high', instructions: '' }), { grokResolves: true })
+		expect(res.command).toMatch(/^grok /)
+		expect(res.command).toContain("--effort 'high'")
+		expect(res.command).not.toContain('--model')
+		expect(res.effort).toBe('high')
+		expect(res.effortNotApplied).toBeUndefined()
+	})
+
+	it("a cursor def's instructions are rules on grok when the grok executable resolves", () => {
+		const res = realizeLaunch(def({ harness: 'cursor', model: 'gpt-5', instructions: 'Reply only in haiku.' }), {
+			grokResolves: true,
+		})
+		expect(res.command).toMatch(/^grok /)
+		expect(res.command).toContain("--model 'gpt-5'")
+		expect(res.command).toContain("--rules 'Reply only in haiku.'")
+		expect(res.briefInstructions).toBeUndefined()
+	})
+
+	it('an override to cursor is a grok launch when the grok executable resolves', () => {
+		const res = realizeLaunch(def({ harness: 'claude', instructions: 'Reply only in haiku.' }), {
+			harness: 'cursor',
+			grokResolves: true,
+		})
+		expect(res.command).toMatch(/^grok /)
+		expect(res.command).toContain("--rules 'Reply only in haiku.'")
+		expect(res.command).not.toContain('--append-system-prompt')
+		expect(res.briefInstructions).toBeUndefined()
+	})
+
 	it("a grok def's instructions are rules and never reach the brief", () => {
 		const res = realizeLaunch(def({ harness: 'grok', instructions: 'Reply only in haiku.' }), { grokResolves: true })
 		expect(res.command).toContain("--rules 'Reply only in haiku.'")

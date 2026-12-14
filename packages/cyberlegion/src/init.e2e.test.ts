@@ -292,3 +292,67 @@ describe('init --allow-force-close and --mark-mail-local write Claude Code auto-
 		expect(existsSync(userSettings())).toBe(false)
 	})
 })
+
+// spec: init/init.feature — init with the grok harness. `baseEnv` strips every PATH directory that
+// holds a `grok`; `withGrok` puts a stub one back for the scenarios whose Given says it resolves.
+function withGrok(): NodeJS.ProcessEnv {
+	const bin = mkdtempSync(join(tmpdir(), 'cl-e2e-grok-'))
+	writeFileSync(join(bin, 'grok'), '#!/bin/sh\nexit 0\n', { mode: 0o755 })
+	return { PATH: `${bin}:${process.env.PATH ?? ''}` }
+}
+
+describe('spec:cyberlegion/init — grok replaces the cursor harness', () => {
+	it('init auto-detects a cursor session as grok and says cursor is deprecated when the grok executable resolves', () => {
+		const dir = freshProjectDir()
+		const res = legionOut(['init', '--dir', dir], { ...withGrok(), CURSOR_TRACE_ID: '1' })
+		expect(res.status).toBe(0)
+		expect(res.stdout).toContain('harness grok')
+		expect(res.stderr).toMatch(/cursor is deprecated/)
+		expect(existsSync(join(dir, '.cursor/hooks.json'))).toBe(false)
+	})
+
+	it('an unknown --agent is rejected and the allowed names include grok when the grok executable resolves', () => {
+		const res = legionOut(['init', '--agent', 'gemini', '--dir', freshProjectDir()], withGrok())
+		expect(res.status).not.toBe(0)
+		expect(res.stderr).toMatch(/claude \| cursor \| grok \| codex/)
+	})
+
+	it('init --agent grok leaves the surfacing hook to the plugin when the grok executable resolves', () => {
+		const dir = freshProjectDir()
+		const res = legionOut(['init', '--agent', 'grok', '--dir', dir], withGrok())
+		expect(res.status).toBe(0)
+		expect(existsSync(join(dir, '.grok/hooks.json'))).toBe(false)
+		expect(existsSync(join(dir, '.cursor/hooks.json'))).toBe(false)
+		expect(res.stdout).toContain('provided by plugin')
+		expect(res.stdout).toContain('harness grok')
+		expect(res.stderr).not.toMatch(/deprecated/)
+	})
+
+	it('init --agent cursor removes an earlier cursor project hook when the grok executable resolves', () => {
+		const dir = freshProjectDir()
+		mkdirSync(join(dir, '.cursor'))
+		writeFileSync(
+			join(dir, '.cursor/hooks.json'),
+			JSON.stringify({
+				version: 1,
+				hooks: { sessionStart: [{ command: 'npx cyberlegion mail hook --event SessionStart' }] },
+			}),
+		)
+		const res = legionOut(['init', '--agent', 'cursor', '--dir', dir], withGrok())
+		expect(res.status).toBe(0)
+		expect(readCfg(dir, '.cursor/hooks.json').hooks.sessionStart ?? []).toEqual([])
+		expect(res.stdout).toContain('removed project hook')
+		expect(res.stdout).toContain('harness grok')
+		expect(res.stderr).toMatch(/cursor is deprecated/)
+	})
+
+	it('init --agent cursor resolves to grok and says cursor is deprecated when the grok executable resolves', () => {
+		const dir = freshProjectDir()
+		const res = legionOut(['init', '--agent', 'cursor', '--dir', dir], withGrok())
+		expect(res.status).toBe(0)
+		expect(existsSync(join(dir, '.cursor/hooks.json'))).toBe(false)
+		expect(res.stdout).toContain('provided by plugin')
+		expect(res.stdout).toContain('harness grok')
+		expect(res.stderr).toMatch(/cursor is deprecated/)
+	})
+})

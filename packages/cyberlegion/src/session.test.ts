@@ -430,6 +430,25 @@ describe('spec:cyberlegion/unit/lifecycle', () => {
 		expect(launch).not.toContain(INSTRUCTIONS)
 	})
 
+	it("a grok --agent spawn passes the def's instructions as rules and leaves the brief as the task", async () => {
+		const dir = mkdtempSync(join(tmpdir(), 'cl-brief-def-'))
+		const file = join(dir, 'writer.md')
+		writeFileSync(file, `---\nname: writer\nharness: grok\n---\n\n${INSTRUCTIONS}\n`)
+		const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+		try {
+			const { input, cursorAlias } = spawnCommandInput({ agentFile: file, task: TASK }, undefined, true)
+			const res = await spawn({ ...ctx(), grokResolves: true }, { ...input, at: 'pane:right' })
+			expect(res.launch).toMatch(/^grok /)
+			expect(res.launch).toContain('--rules')
+			expect(res.launch).toContain(INSTRUCTIONS)
+			expect(store.readBrief(res.agent.id)).toBe(TASK)
+			expect(cursorAlias).toBe(false)
+			expect(err.mock.calls.map((c) => String(c[0])).join('\n')).not.toMatch(/deprecated/)
+		} finally {
+			err.mockRestore()
+		}
+	})
+
 	it("a claude --agent spawn's brief file holds the task alone", async () => {
 		expect((await spawnDef('claude')).brief).toBe(TASK)
 	})
