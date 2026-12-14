@@ -364,7 +364,7 @@ help-and-error.
 |---|---|
 | Actor / goal | A maintainer wants dead units out of the addressable set, and the registry to hold only units that are live or still have work on disk. |
 | Trigger | `unit prune` |
-| Outcome | Every non-exited record whose session is gone becomes `exited`. Then every exited unit that leaves no work on disk is deleted: its record, brief, mailbox, and the pane pointer that still names it. Only the records it changed are returned, each tagged `exited` (marked and kept) or `deleted`, as a TOON list plus a `<N> pruned (<M> deleted)` aggregate. |
+| Outcome | Every non-exited record whose session is gone becomes `exited`. Then every exited unit that leaves no work on disk is deleted: its record, brief, mailbox, and the pane pointer that still names it. Then every exited unit that holds a worktree lease on a worktree whose work has landed has that lease released and is deleted the same way. Only the records it changed are returned, each tagged `exited` (marked and kept) or `deleted`, with the lease outcome (`released`, `lost`, or `-`), as a TOON list plus a `<N> pruned (<M> deleted)` aggregate. |
 
 **Why an exited unit is deleted.** Nothing revives one: the multiplexer resumes the agents it
 restores (herdr relaunches each Claude pane with `--resume <session id>`), `unit restart` takes only
@@ -394,6 +394,27 @@ synchronous pass. A worktree the library cannot judge (detached, no default bran
 as landed. A library caller that calls `prune` without a `landed` judgment gets the same fail-closed
 reading: no shared worktree counts as landed, so every last sharer of one on disk is kept;
 `landedWorktrees` supplies the judgment `unit prune` uses.
+
+**An exited unit that holds a worktree lease is released once its work has landed.** A unit whose
+worktree spawn acquired from the worktree library holds a lease on it, and only `unit close` released
+that lease. Prune keeps an exited unit whose own linked worktree is on disk, so a unit that exited
+without a close held its lease for good, and the pool filled with leases held by finished work
+(cyberfleet#237). Prune now does what close would for such a unit: it releases the lease through the
+worktree library and deletes the record, leaving the checkout on disk for the library's next
+`acquire` to recycle. It does so only when every one of these holds:
+
+- the unit is `exited` — a running or stopped unit's lease is never touched;
+- it holds a lease on its own linked worktree, still on disk — never on the primary checkout;
+- no other record points at that worktree, owned or shared;
+- the work there has landed: the checkout is clean (the spawn marker aside) and its branch is
+  reachable from the default branch (the `landed` judgment above, now asked of owned worktrees too).
+  A branch merged by squash with no forge signal does not count, so its lease stays.
+
+The release runs before the record is deleted, so a release that throws leaves the record for a
+retry. A release that finds the lock no longer carries this unit's lease reports `lost` and still
+deletes the record: the worktree is clean and landed, so nothing is orphaned. Prune never removes
+the checkout or its branch. Library callers get this pass as `releaseExitedLeases`; `prune` alone
+does not release anything.
 
 A record is judged dead when its pane is gone, or — for a record with **no pane** — when its
 `lastSeen` is older than the staleness window. Liveness is checked **against the pane's own
@@ -794,10 +815,22 @@ graph TD
   PD4 -- yes --> PD5["drop that pointer"]
   PD4 -- no --> PDX
   PD5 --> PDX["delete record, brief, mailbox; return it as deleted"]
+  PDK --> RL0
+  PDX --> RL0
+  RL0{"per record, after every delete: exited, not standing or service, holds a lease on its own linked worktree on disk?"}
+  RL0 -- no --> RLK["keep the lease"]
+  RL0 -- yes --> RL1{"another record points at that worktree?"}
+  RL1 -- yes --> RLK
+  RL1 -- no --> RL2{"its work has landed?"}
+  RL2 -- no --> RLK
+  RL2 -- yes --> RL3["release the lease through the worktree library"]
+  RL3 --> RLX["delete record, brief, mailbox; return it as deleted, with released or lost"]
 ```
 
 The result is the reconcile changes plus every `PRX` tagged `exited`, except those `PDX` deleted,
-plus every `PDX` tagged `deleted`, printed with a `<N> pruned (<M> deleted)` aggregate.
+plus every `PDX` tagged `deleted`, plus every `RLX` tagged `deleted` with its lease outcome (a unit
+marked exited and then released is listed once, as `RLX`), printed with a `<N> pruned (<M> deleted)`
+aggregate.
 
 ### reconcile
 
@@ -1084,6 +1117,13 @@ adapters.
 | `PRT2 -- no` | a herdr record with a terminal id, its pane id now another terminal's, its terminal unlisted | `prune marks a unit exited when its herdr pane id now names another terminal` |
 | `PRT1 -- no` | a herdr record with a terminal id, herdr answering no pane list | `prune keeps a moved unit whose terminal herdr cannot list` |
 | `PRT -- no` | a herdr record with no terminal id, its pane id unlisted | `a herdr record with no terminal id is pruned by its pane id as before` |
+| `RL3` | an exited unit leasing a clean linked worktree whose branch landed | `prune releases the lease of an exited unit whose clean worktree has landed, and deletes the unit` |
+| `RL2 -- no` unmerged | an exited unit leasing a worktree whose branch carries a commit main lacks | `prune keeps the lease of an exited unit whose branch carries a commit the default branch lacks` |
+| `RL2 -- no` dirty | an exited unit leasing a worktree with uncommitted changes | `prune keeps the lease of an exited unit whose worktree has uncommitted changes` |
+| `RL0 -- no` live | an active or stopped unit leasing a landed worktree | `prune never releases the lease of a running or stopped unit, however landed` |
+| `RL1 -- yes` | an exited unit leasing a landed worktree another record shares | `prune keeps the lease of an exited unit while another record still points at its worktree` |
+| `RL3` lost | an exited landed unit whose lock no longer carries its lease | `prune deletes an exited landed unit whose lease is no longer held, reporting it lost` |
+| `RL3` throws | an exited landed unit whose release throws | `prune leaves everything in place when releasing the lease throws` |
 | `PRT3` via `sessionLive` | a herdr record with a terminal id, herdr listing that terminal under a new pane id | `sessionLive reads a unit whose herdr pane moved as live` |
 
 ### unit who --reconcile

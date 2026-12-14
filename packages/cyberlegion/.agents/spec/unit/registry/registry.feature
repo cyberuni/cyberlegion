@@ -344,6 +344,62 @@ Feature: unit registry — register, discover, and prune legion units
     Then exactly one of the two units remains registered
     And the pruned list includes exactly one unit as deleted
 
+  # ── prune releases the lease of an exited unit whose work has landed ──
+
+  Scenario: prune releases the lease of an exited unit whose clean worktree has landed, and deletes the unit
+    Given a registered unit with status exited that holds a lease on its own linked worktree on disk
+    And that worktree is clean and its branch has landed on the default branch
+    When a session runs unit prune
+    Then the worktree is no longer locked
+    And the worktree still exists on disk
+    And the hub holds no record and no brief for that unit
+    And the pruned list includes that unit as deleted with its lease released
+
+  Scenario: prune keeps the lease of an exited unit whose branch carries a commit the default branch lacks
+    Given a registered unit with status exited that holds a lease on its own linked worktree on disk
+    And that worktree's branch carries a commit the default branch lacks
+    When a session runs unit prune
+    Then the worktree is still locked
+    And that unit's status remains exited
+
+  Scenario: prune keeps the lease of an exited unit whose worktree has uncommitted changes
+    Given a registered unit with status exited that holds a lease on its own linked worktree on disk
+    And that worktree has uncommitted changes
+    When a session runs unit prune
+    Then the worktree is still locked
+    And that unit's status remains exited
+
+  Scenario: prune never releases the lease of a running or stopped unit, however landed
+    Given a registered unit with status active or stopped that holds a lease on its own linked worktree on disk
+    And that worktree is clean and its branch has landed on the default branch
+    When a session runs unit prune
+    Then the worktree is still locked
+    And that unit's status is unchanged
+
+  Scenario: prune keeps the lease of an exited unit while another record still points at its worktree
+    Given a registered unit with status exited that holds a lease on its own linked worktree on disk
+    And that worktree is clean and its branch has landed on the default branch
+    And another registered unit shares that worktree
+    When a session runs unit prune
+    Then the worktree is still locked
+    And that unit's status remains exited
+
+  Scenario: prune deletes an exited landed unit whose lease is no longer held, reporting it lost
+    Given a registered unit with status exited that holds a lease on its own linked worktree on disk
+    And that worktree is clean and its branch has landed on the default branch
+    And the worktree's lock no longer carries that unit's lease
+    When a session runs unit prune
+    Then the hub holds no record for that unit
+    And the pruned list includes that unit as deleted with its lease lost
+
+  Scenario: prune leaves everything in place when releasing the lease throws
+    Given a registered unit with status exited that holds a lease on its own linked worktree on disk
+    And that worktree is clean and its branch has landed on the default branch
+    And releasing the lease fails
+    When a session runs unit prune
+    Then the command fails
+    And that unit's record still holds its lease
+
   Scenario: prune deletes an exited sharer whose shared worktree is gone from disk
     Given a registered unit with status exited whose shared worktree no longer exists on disk
     When a session runs unit prune

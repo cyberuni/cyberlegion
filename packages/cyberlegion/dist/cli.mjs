@@ -11606,6 +11606,30 @@ const paths = {
 function sanitizePane(pane) {
 	return pane.replace(/[^A-Za-z0-9_-]/g, "_");
 }
+// src/worktree-lease.ts
+/**
+* The two worktree-library calls a unit's lifetime makes: `unit spawn` acquires a worktree, `unit
+* close` releases it. Gathered here so a test can stand in for them and drive spawn's routing without
+* a real repository behind its faked git.
+*/
+const libraryLeases = {
+	acquire,
+	release
+};
+/** cyberlegion's synchronous `Exec` as the library's asynchronous one, so every git call the library
+* makes goes through the same seam spawn's own calls do. */
+function asyncExec(exec) {
+	return async (cmd, args) => exec(cmd, [...args]);
+}
+/** The lease holder recorded in a unit's worktree lock: names the tool and the unit, so a person
+* reading `git worktree list` can tell which unit holds it. */
+function leaseHolder(id) {
+	return `cyberlegion:${id}`;
+}
+/** Paths whose changes do not make a released worktree dirty: the marker spawn stamps is
+* cyberlegion's own file, not the unit's work, and counting it would keep every slot from reuse in a
+* project that does not track it. */
+const LEASE_IGNORE = [WORKTREE_MARKER];
 // src/identity.ts
 const realExec = nodeExec$1;
 /** `currentPane`, narrowed to a backend the registry can actually store a locator under. A caller
@@ -12728,25 +12752,64 @@ function isPrimaryCheckout(worktreeRoot, primaryRoot) {
 * someone else.
 */
 function deleteExited(ctx, landed) {
-	const exec = ctx.exec ?? realExec;
 	const deleted = [];
 	for (const rec of listAgents(ctx.store)) {
 		if (rec.status !== "exited" || isSessionIndependent(rec) || keepsWorktree(ctx.store, rec, landed)) continue;
-		const primaryRoot = rec.worktree?.primaryRoot;
-		if (primaryRoot && existsSync(primaryRoot)) exec("git", [
-			"-C",
-			primaryRoot,
-			"worktree",
-			"prune"
-		]);
-		const pane = rec.pane?.id ?? ctx.store.findPaneByAgentId(rec.id);
-		if (pane && ctx.store.resolvePaneId(pane) === rec.id) ctx.store.removePaneIndex(pane);
-		ctx.store.removeAgent(rec.id);
-		ctx.store.removeAgentData(rec.id);
-		ctx.store.removeMailbox(rec.id);
+		reapExited(ctx, rec);
 		deleted.push(rec);
 	}
 	return deleted;
+}
+/** Delete one exited unit's record, brief, mailbox, and the pane pointer that still names it. */
+function reapExited(ctx, rec) {
+	const exec = ctx.exec ?? realExec;
+	const primaryRoot = rec.worktree?.primaryRoot;
+	if (primaryRoot && existsSync(primaryRoot)) exec("git", [
+		"-C",
+		primaryRoot,
+		"worktree",
+		"prune"
+	]);
+	const pane = rec.pane?.id ?? ctx.store.findPaneByAgentId(rec.id);
+	if (pane && ctx.store.resolvePaneId(pane) === rec.id) ctx.store.removePaneIndex(pane);
+	ctx.store.removeAgent(rec.id);
+	ctx.store.removeAgentData(rec.id);
+	ctx.store.removeMailbox(rec.id);
+}
+/**
+* Release the worktree lease of every exited unit whose leased worktree has landed, and delete the
+* unit, as `unit close` would — the worktree stays on disk for the library's next `acquire` to
+* recycle. `prune` keeps an exited unit whose own linked worktree is on disk, since only `unit close`
+* frees it; without this pass a lease held by a unit that exited without a close is never freed.
+*
+* A unit qualifies only when it is exited (never active or stopped), holds a lease on its own linked
+* worktree still on disk, no other record points at that worktree, and the work there has landed
+* (`landed`: clean, and the branch reachable from the default branch). Anything else keeps its lease.
+* The release runs before the reap, so a release that throws leaves the record for a retry. A release
+* that finds the lock no longer carries this lease still deletes the record: the worktree is clean
+* and landed, so nothing is orphaned.
+*/
+async function releaseExitedLeases(ctx, options) {
+	const exec = ctx.exec ?? realExec;
+	const released = [];
+	for (const rec of listAgents(ctx.store)) {
+		if (rec.status !== "exited" || isSessionIndependent(rec)) continue;
+		const own = rec.worktree;
+		const lease = own?.lease;
+		if (!lease || !linkedOnDisk(own)) continue;
+		if (pointedAtByOther(ctx.store, own.root, rec.id) || !options.landed(own.root)) continue;
+		const result = await libraryLeases.release({
+			worktree: own.root,
+			...lease
+		}, { exec: asyncExec(exec) });
+		reapExited(ctx, rec);
+		released.push({
+			...rec,
+			pruned: "deleted",
+			lease: result.released ? "released" : "lost"
+		});
+	}
+	return released;
 }
 // src/console/prompt-guard.ts
 const CODEX_PLACEHOLDERS = /* @__PURE__ */ new Set([
@@ -13508,30 +13571,6 @@ function fitWords(words, budget) {
 	}
 	return out;
 }
-// src/worktree-lease.ts
-/**
-* The two worktree-library calls a unit's lifetime makes: `unit spawn` acquires a worktree, `unit
-* close` releases it. Gathered here so a test can stand in for them and drive spawn's routing without
-* a real repository behind its faked git.
-*/
-const libraryLeases = {
-	acquire,
-	release
-};
-/** cyberlegion's synchronous `Exec` as the library's asynchronous one, so every git call the library
-* makes goes through the same seam spawn's own calls do. */
-function asyncExec(exec) {
-	return async (cmd, args) => exec(cmd, [...args]);
-}
-/** The lease holder recorded in a unit's worktree lock: names the tool and the unit, so a person
-* reading `git worktree list` can tell which unit holds it. */
-function leaseHolder(id) {
-	return `cyberlegion:${id}`;
-}
-/** Paths whose changes do not make a released worktree dirty: the marker spawn stamps is
-* cyberlegion's own file, not the unit's work, and counting it would keep every slot from reuse in a
-* project that does not track it. */
-const LEASE_IGNORE = [WORKTREE_MARKER];
 // src/session.ts
 /** How each harness's own CLI is launched in the new pane. */
 const LAUNCH_MAP = {
@@ -14826,20 +14865,18 @@ function removeCursor(settings, event, canonical) {
 }
 // src/landed.ts
 /**
-* Which worktrees a unit shares hold work that has landed, as the `landed` judgment `prune` takes.
+* Which worktrees a unit owns or shares hold work that has landed, as the `landed` judgment `prune`
+* and `releaseExitedLeases` take.
 * It is the worktree library's own judgment, the one its `acquire` recycles a worktree by: the
 * checkout is clean and its branch has landed on the default branch. Asked once per repository
-* before prune's synchronous pass, for every shared worktree still on disk. A worktree git cannot
+* before prune's synchronous pass, for every owned or shared worktree still on disk. A worktree git cannot
 * judge (detached, no default branch, a repository git does not know) does not count as landed, so
 * prune keeps the record that points at it.
 */
 async function landedWorktrees(ctx) {
 	const exec = asyncExec(ctx.exec ?? realExec);
 	const roots = /* @__PURE__ */ new Map();
-	for (const rec of listAgents(ctx.store)) {
-		const shared = rec.sharedWorktree;
-		if (shared?.root && existsSync(shared.root)) roots.set(shared.root, shared.primaryRoot);
-	}
+	for (const rec of listAgents(ctx.store)) for (const checkout of [rec.worktree, rec.sharedWorktree]) if (checkout?.root && existsSync(checkout.root)) roots.set(checkout.root, checkout.primaryRoot);
 	const landed = /* @__PURE__ */ new Set();
 	const asked = /* @__PURE__ */ new Set();
 	for (const [root, recorded] of roots) {
@@ -16813,10 +16850,14 @@ function runWho(opts) {
 	if (agents.length === 0) nextStep("cyberlegion unit register to join");
 }
 syncsUnits(withGlobals(unit.command("who"))).description("list the addressable units").option("--all", "include exited units").option("--reconcile", "live-probe the current mux: cull dead-pane records and adopt unbound harness-bearing panes before listing").option("--same-server", "only units whose pane is on the caller's multiplexer server (its herdr session or tmux server)").action(runWho);
-syncsUnits(withGlobals(unit.command("prune"))).description("mark dead units exited and delete exited units that leave no work on disk").action(async (opts) => {
+syncsUnits(withGlobals(unit.command("prune"))).description("mark dead units exited, delete exited units that leave no work on disk, and release the worktree lease of exited units whose work has landed").action(async (opts) => {
 	const ctx = ctxOf(opts);
 	touch(ctx);
-	const changed = prune(ctx, { landed: await landedWorktrees(ctx) });
+	const landed = await landedWorktrees(ctx);
+	const marked = prune(ctx, { landed });
+	const released = await releaseExitedLeases(ctx, { landed });
+	const freed = new Set(released.map((r) => r.id));
+	const changed = [...marked.filter((r) => !freed.has(r.id)), ...released];
 	emit(formatOf(opts), {
 		toon: toonList("pruned", changed, [
 			{
@@ -16830,6 +16871,10 @@ syncsUnits(withGlobals(unit.command("prune"))).description("mark dead units exit
 			{
 				key: "pruned",
 				get: (a) => a.pruned
+			},
+			{
+				key: "lease",
+				get: (a) => a.lease ?? "-"
 			}
 		], `${changed.length} pruned (${changed.filter((a) => a.pruned === "deleted").length} deleted)`),
 		json: changed
