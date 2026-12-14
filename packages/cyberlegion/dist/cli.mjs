@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-import fs, { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
-import path, { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
+import fs, { accessSync, chmodSync, constants, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import path, { basename, dirname, isAbsolute, join, posix, resolve, sep, win32 } from "node:path";
 import { EventEmitter } from "node:events";
 import childProcess, { execFile, execFileSync } from "node:child_process";
 import process$1 from "node:process";
@@ -2957,7 +2957,7 @@ function useColor() {
 	if (process$1.env.FORCE_COLOR || process$1.env.CLICOLOR_FORCE !== void 0) return true;
 }
 new Command();
-// ../../node_modules/.pnpm/cyber-mux@0.12.0/node_modules/cyber-mux/dist/exec-Bmdcg_T7.mjs
+// ../../node_modules/.pnpm/cyber-mux@0.13.0/node_modules/cyber-mux/dist/exec-Bmdcg_T7.mjs
 const nodeExec$1 = (cmd, args) => {
 	try {
 		const out = execFileSync(cmd, args, {
@@ -2984,7 +2984,896 @@ const nodeExec$1 = (cmd, args) => {
 function withReason(exec, message) {
 	return exec.lastError ? `${message} — ${exec.lastError}` : message;
 }
-// ../../node_modules/.pnpm/cyber-mux@0.12.0/node_modules/cyber-mux/dist/backend-D3VSsev4.mjs
+// ../../node_modules/.pnpm/cyber-agentkit@2.27.0/node_modules/cyber-agentkit/dist/registry-read-SSAhkyLU.js
+const isOne = (value) => value === "1";
+const isSet = (value) => value !== "";
+const claudeCode = {
+	name: "CLAUDECODE",
+	matches: isOne,
+	description: "Claude Code sets CLAUDECODE=1 in subprocesses it spawns; IDE extensions also set it in integrated terminals",
+	research: "E-CC-D1"
+};
+const rules = [
+	{
+		harness: "claude-code",
+		all: [claudeCode, {
+			name: "CLAUDE_CODE_CHILD_SESSION",
+			matches: isOne,
+			description: "Claude Code sets CLAUDE_CODE_CHILD_SESSION=1 for tool, hook, and status line subprocesses",
+			research: "E-CC-D3"
+		}]
+	},
+	{
+		harness: "claude-code",
+		all: [claudeCode, {
+			name: "CLAUDE_CODE_SESSION_ID",
+			matches: isSet,
+			description: "Claude Code sets CLAUDE_CODE_SESSION_ID in tool, hook, and stdio MCP server subprocesses",
+			research: "E-CC-D6"
+		}]
+	},
+	{
+		harness: "grok",
+		all: [{
+			name: "GROK_AGENT",
+			matches: isOne,
+			description: "Grok Build sets GROK_AGENT=1 on agent shell commands; the same name is also a user-set agent-profile selector, so only the value 1 counts",
+			research: "E-GROK-D1"
+		}]
+	},
+	{
+		harness: "grok",
+		all: [{
+			name: "GROK_HOOK_EVENT",
+			matches: isSet,
+			description: "Grok Build sets GROK_HOOK_EVENT for hook commands",
+			research: "E-GROK-D4"
+		}, {
+			name: "GROK_WORKSPACE_ROOT",
+			matches: isSet,
+			description: "Grok Build sets GROK_WORKSPACE_ROOT for hook commands",
+			research: "E-GROK-D4"
+		}]
+	},
+	{
+		harness: "cursor",
+		all: [{
+			name: "CURSOR_AGENT",
+			matches: isOne,
+			description: "Cursor sets CURSOR_AGENT=1 on terminal commands its agent runs",
+			research: "E-CUR-D1"
+		}],
+		none: [{
+			name: "GROK_AGENT",
+			matches: isOne,
+			description: "Grok Build also sets CURSOR_AGENT=1; GROK_AGENT=1 means the process is grok",
+			research: "E-GROK-D2"
+		}]
+	},
+	{
+		harness: "cursor",
+		all: [{
+			name: "CURSOR_VERSION",
+			matches: isSet,
+			description: "Cursor sets CURSOR_VERSION for hook commands",
+			research: "E-CUR-D10"
+		}, {
+			name: "CURSOR_PROJECT_DIR",
+			matches: isSet,
+			description: "Cursor sets CURSOR_PROJECT_DIR for hook commands",
+			research: "E-CUR-D10"
+		}],
+		none: [{
+			name: "GROK_HOOK_EVENT",
+			matches: isSet,
+			description: "Grok Build injects CURSOR_VERSION and CURSOR_PROJECT_DIR on Cursor-compat hooks; GROK_HOOK_EVENT means the process is grok",
+			research: "E-GROK-D5"
+		}, {
+			name: "GROK_AGENT",
+			matches: isOne,
+			description: "Grok Build also sets CURSOR_AGENT=1; GROK_AGENT=1 means the process is grok",
+			research: "E-GROK-D2"
+		}]
+	},
+	{
+		harness: "codex",
+		all: [{
+			name: "CODEX_THREAD_ID",
+			matches: isSet,
+			description: "Codex injects CODEX_THREAD_ID into shell tool commands, even under a restrictive shell env policy",
+			research: "E-CODEX-D2"
+		}]
+	},
+	{
+		harness: "copilot-cli",
+		all: [{
+			name: "COPILOT_CLI",
+			matches: isOne,
+			description: "Copilot CLI sets COPILOT_CLI=1 in its subprocesses",
+			research: "E-COPILOT-D1"
+		}]
+	},
+	{
+		harness: "copilot-cli",
+		all: [{
+			name: "COPILOT_AGENT_SESSION_ID",
+			matches: isSet,
+			description: "Copilot CLI passes COPILOT_AGENT_SESSION_ID to shell commands and MCP servers",
+			research: "E-COPILOT-D2"
+		}]
+	},
+	{
+		harness: "copilot-cli",
+		all: [{
+			name: "COPILOT_PLUGIN_ROOT",
+			matches: isSet,
+			description: "Copilot CLI passes COPILOT_PLUGIN_ROOT to plugin hooks",
+			research: "E-COPILOT-D6"
+		}]
+	},
+	{
+		harness: "opencode",
+		all: [{
+			name: "OPENCODE",
+			matches: isOne,
+			description: "OpenCode sets OPENCODE=1 for shell tool commands and MCP servers; Kilo Code, its fork, sets it too",
+			research: "E-OC-D1"
+		}, {
+			name: "OPENCODE_PID",
+			matches: isSet,
+			description: "OpenCode sets OPENCODE_PID for shell tool commands and MCP servers; Kilo Code sets KILO_PID instead",
+			research: "E-OC-D2"
+		}]
+	},
+	{
+		harness: "kilo",
+		all: [{
+			name: "KILO",
+			matches: isOne,
+			description: "Kilo Code sets KILO=1 for shell tool commands and MCP servers",
+			research: "E-KILO-D2"
+		}, {
+			name: "KILO_PID",
+			matches: isSet,
+			description: "Kilo Code sets KILO_PID for shell tool commands and MCP servers",
+			research: "E-KILO-D1"
+		}]
+	},
+	{
+		harness: "gemini-cli",
+		all: [{
+			name: "GEMINI_CLI",
+			matches: isOne,
+			description: "Gemini CLI sets GEMINI_CLI=1 for shell tool commands and MCP stdio servers",
+			research: "E-GEM-D1"
+		}]
+	},
+	{
+		harness: "qwen-code",
+		all: [{
+			name: "QWEN_CODE",
+			matches: isOne,
+			description: "Qwen Code sets QWEN_CODE=1 for shell tool commands, not for MCP servers or hooks",
+			research: "E-QWEN-D1"
+		}]
+	},
+	{
+		harness: "vscode-copilot",
+		all: [{
+			name: "COPILOT_AGENT",
+			matches: isOne,
+			description: "VS Code 1.121+ sets COPILOT_AGENT=1 on terminals its Copilot agent runs commands in",
+			research: "E-VSC-D1"
+		}]
+	},
+	{
+		harness: "cline",
+		all: [{
+			name: "CLINE_ACTIVE",
+			matches: (value) => value === "true",
+			description: "Cline's VS Code extension sets CLINE_ACTIVE=true on the terminals it creates; the Cline CLI does not",
+			research: "E-CLINE-D1"
+		}]
+	},
+	{
+		harness: "crush",
+		all: [{
+			name: "CRUSH",
+			matches: isOne,
+			description: "Crush sets CRUSH=1 for bash tool and hook commands, not for MCP servers",
+			research: "E-CRUSH-D1"
+		}]
+	},
+	{
+		harness: "openhands",
+		all: [{
+			name: "AI_AGENT",
+			matches: (value) => value === "openhands",
+			description: "OpenHands (SDK 1.40.1 and later) sets AI_AGENT=openhands for terminal tool and hook commands when AI_AGENT is unset; other vendors use the name with other values",
+			research: "E-OH-D1"
+		}]
+	},
+	{
+		harness: "openhands",
+		all: [{
+			name: "OPENHANDS_EVENT_TYPE",
+			matches: isSet,
+			description: "OpenHands sets OPENHANDS_EVENT_TYPE for hook commands",
+			research: "E-OH-D4"
+		}, {
+			name: "OPENHANDS_PROJECT_DIR",
+			matches: isSet,
+			description: "OpenHands sets OPENHANDS_PROJECT_DIR for hook commands",
+			research: "E-OH-D4"
+		}]
+	},
+	{
+		harness: "augment",
+		all: [{
+			name: "AUGMENT_HOOK_EVENT",
+			matches: isSet,
+			description: "The Auggie CLI sets AUGMENT_HOOK_EVENT for hook commands; its shell commands carry no marker",
+			research: "E-AUG-D3"
+		}, {
+			name: "AUGMENT_PROJECT_DIR",
+			matches: isSet,
+			description: "The Auggie CLI sets AUGMENT_PROJECT_DIR for hook commands",
+			research: "E-AUG-D3"
+		}]
+	}
+];
+/**
+* Detect which AI agent harness this process is running under, from its environment.
+*
+* Reports `unknown` rather than guessing: when no rule matches, and when rules for more than one
+* harness match.
+*/
+function detectHarness$1(options = {}) {
+	const env = options.env ?? process.env;
+	const evidence = [];
+	const candidates = [];
+	for (const rule of rules) {
+		const found = rule.all.filter((signal) => {
+			const value = env[signal.name];
+			return value !== void 0 && signal.matches(value);
+		});
+		for (const signal of found) if (!evidence.some((e) => e.harness === rule.harness && e.signal === signal.name)) evidence.push({
+			harness: rule.harness,
+			signal: signal.name,
+			description: signal.description,
+			research: signal.research
+		});
+		const blocked = (rule.none ?? []).some((signal) => {
+			const value = env[signal.name];
+			return value !== void 0 && signal.matches(value);
+		});
+		if (found.length === rule.all.length && !blocked && !candidates.includes(rule.harness)) candidates.push(rule.harness);
+	}
+	return {
+		harness: candidates.length === 1 ? candidates[0] : "unknown",
+		evidence,
+		candidates
+	};
+}
+new Set("a an and are as at be by can do does for from has have how in into is it its of on or that the their this to what when which with without".split(" "));
+/** The repository that holds the registry, its branch, and the folder of entries in it. */
+const interfaceRegistry = {
+	owner: "cyber-uni",
+	repo: "cyber-agentkit",
+	branch: "main",
+	folder: "registry/interfaces"
+};
+interfaceRegistry.folder;
+/** The web page of one registry folder. */
+function registryFolderUrl(folder) {
+	return `https://github.com/${interfaceRegistry.owner}/${interfaceRegistry.repo}/tree/${interfaceRegistry.branch}/${folder}`;
+}
+registryFolderUrl(interfaceRegistry.folder);
+registryFolderUrl({
+	folder: "registry/capabilities",
+	noun: "capability reference",
+	short: "capability reference",
+	counted: ["system", "systems"],
+	branch: "register-capabilities"
+}.folder);
+const harnessIds = [
+	"claude-code",
+	"cursor",
+	"grok",
+	"codex",
+	"copilot-cli",
+	"opencode",
+	"kilo",
+	"gemini-cli",
+	"qwen-code",
+	"vscode-copilot",
+	"cline",
+	"crush",
+	"openhands",
+	"augment"
+];
+[
+	{
+		extension: ".json",
+		format: "json"
+	},
+	{
+		extension: ".yaml",
+		format: "yaml"
+	},
+	{
+		extension: ".yml",
+		format: "yaml"
+	},
+	{
+		extension: ".toml",
+		format: "toml"
+	},
+	{
+		extension: ".txt",
+		format: "txt"
+	}
+].map(({ extension }) => extension);
+// ../../node_modules/.pnpm/cyber-agentkit@2.27.0/node_modules/cyber-agentkit/dist/index.js
+const claudeUsage = {
+	event: "result",
+	tokens: "usage",
+	costUsd: "total_cost_usd",
+	accumulate: "last"
+};
+const qwenUsage = {
+	event: "result",
+	tokens: "usage",
+	accumulate: "last"
+};
+const unverified = "has a documented one-shot mode, but its flags were not read directly from a vendor page, so they are not encoded";
+/**
+* How to run a harness non-interactively on one prompt: the command, how to choose the model and
+* permission mode, the output formats and where usage appears in them, the transcript location,
+* and the exit codes.
+*
+* Returns `supported: false` for Copilot in VS Code, which documents no headless mode (E-VSC-H1).
+* Returns `supported: 'unknown'` for OpenCode, Kilo Code, Cline, Crush, OpenHands, and the Auggie
+* CLI: each has a one-shot mode, but the research read it only through a summarizing fetch or from
+* source (E-OC-H1, E-KILO-H1, E-CLINE-H1, E-CRUSH-H1, E-OH-H1, E-AUG-H1). Grok Build's `grok -p` is
+* supported (E-GROK-H1).
+*/
+function headlessInvocation(harness) {
+	switch (harness) {
+		case "claude-code": return {
+			harness,
+			supported: true,
+			executable: "claude",
+			oneShot: ["-p"],
+			modelFlag: "--model",
+			modelTiers: {
+				low: "haiku",
+				small: "haiku",
+				mid: "sonnet",
+				top: "opus",
+				research: ["E-CC-H13"]
+			},
+			permission: {
+				flag: "--permission-mode",
+				values: [
+					"acceptEdits",
+					"auto",
+					"bypassPermissions",
+					"manual",
+					"dontAsk",
+					"plan"
+				],
+				unattended: ["--permission-mode", "bypassPermissions"]
+			},
+			outputFormats: [
+				{
+					name: "text",
+					args: []
+				},
+				{
+					name: "json",
+					args: ["--output-format", "json"],
+					usage: claudeUsage
+				},
+				{
+					name: "stream-json",
+					args: [
+						"--output-format",
+						"stream-json",
+						"--verbose"
+					],
+					usage: claudeUsage
+				}
+			],
+			transcript: {
+				path: "~/.claude/projects/<project>/<session-id>.jsonl",
+				baseDirEnv: "CLAUDE_CONFIG_DIR",
+				disable: ["--no-session-persistence"]
+			},
+			exitCodes: [{
+				code: 0,
+				meaning: "success"
+			}, {
+				code: 143,
+				meaning: "terminated by SIGTERM"
+			}],
+			isolation: {
+				configDir: {
+					env: "CLAUDE_CONFIG_DIR",
+					default: "~/.claude"
+				},
+				projectSkills: ".claude/skills",
+				projectInstructions: "CLAUDE.md",
+				pluginFlag: "--plugin-dir",
+				login: {
+					store: "separate",
+					env: "CLAUDE_SECURESTORAGE_CONFIG_DIR",
+					keychainOn: ["darwin"],
+					passEnv: ["ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"],
+					status: ["auth", "status"]
+				},
+				env: {
+					BASH_DEFAULT_TIMEOUT_MS: "30000",
+					BASH_MAX_TIMEOUT_MS: "120000",
+					CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1",
+					ENABLE_CLAUDEAI_MCP_SERVERS: "false",
+					CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR: "1"
+				},
+				containment: {
+					settings: "claude-code",
+					fileTools: {
+						Read: "read",
+						Glob: "read",
+						Grep: "read",
+						Write: "write",
+						Edit: "write",
+						MultiEdit: "write",
+						NotebookEdit: "write"
+					},
+					mountPoints: {
+						files: [
+							".mcp.json",
+							".claude/launch.json",
+							".claude/scheduled_tasks.json",
+							".claude/loop.md",
+							".claude/settings.json",
+							".claude/settings.local.json"
+						],
+						folders: [
+							".claude/workflows",
+							".claude/routines",
+							".claude/output-styles",
+							".claude/skills",
+							".claude/commands",
+							".claude/agents",
+							".claude/hooks"
+						]
+					},
+					research: ["E-CC-D15", "E-CC-D20"]
+				},
+				slashCommandRecord: {
+					folder: "projects",
+					text: "<command-name>/<command></command-name>",
+					research: ["E-CC-H14"]
+				},
+				subagents: {
+					tool: "Agent",
+					research: ["E-CC-H15"]
+				},
+				research: [
+					"E-CC-D7",
+					"E-CC-D11",
+					"E-CC-D12",
+					"E-CC-D13",
+					"E-CC-D14",
+					"E-CC-D16",
+					"E-CC-D17",
+					"E-CC-L1",
+					"E-CC-H7",
+					"E-CC-I1"
+				]
+			},
+			research: [
+				"E-CC-H1",
+				"E-CC-H2",
+				"E-CC-H3",
+				"E-CC-H4",
+				"E-CC-H5",
+				"E-CC-H6"
+			]
+		};
+		case "codex": return {
+			harness,
+			supported: true,
+			executable: "codex",
+			oneShot: ["exec"],
+			modelFlag: "--model",
+			permission: {
+				flag: "--sandbox",
+				values: [
+					"read-only",
+					"workspace-write",
+					"danger-full-access"
+				],
+				unattended: ["--dangerously-bypass-approvals-and-sandbox"]
+			},
+			outputFormats: [{
+				name: "text",
+				args: []
+			}, {
+				name: "jsonl",
+				args: ["--json"],
+				usage: {
+					event: "turn.completed",
+					tokens: "usage",
+					accumulate: "sum"
+				}
+			}],
+			transcript: {
+				path: "~/.codex/sessions/<yyyy>/<mm>/<dd>/rollout-<timestamp>-<thread-id>.jsonl",
+				baseDirEnv: "CODEX_HOME",
+				disable: ["--ephemeral"]
+			},
+			exitCodes: [{
+				code: 0,
+				meaning: "success"
+			}, {
+				code: 1,
+				meaning: "the run reported a fatal error, or the prompt or options were invalid"
+			}],
+			isolation: {
+				configDir: {
+					env: "CODEX_HOME",
+					default: "~/.codex"
+				},
+				projectSkills: ".agents/skills",
+				projectInstructions: "AGENTS.md",
+				login: {
+					store: "config-dir",
+					args: ["--ignore-user-config", "--ignore-rules"],
+					passEnv: ["OPENAI_API_KEY", "CODEX_API_KEY"]
+				},
+				leaks: "the global AGENTS.md in the Codex config folder (`$CODEX_HOME/AGENTS.md`)",
+				subagents: {
+					always: true,
+					research: ["E-CODEX-H8"]
+				},
+				research: [
+					"E-CODEX-D8",
+					"E-CODEX-L1",
+					"E-CODEX-H6",
+					"E-CODEX-H7",
+					"E-CODEX-I1"
+				]
+			},
+			research: [
+				"E-CODEX-H1",
+				"E-CODEX-H2",
+				"E-CODEX-H3",
+				"E-CODEX-H4",
+				"E-CODEX-H5"
+			]
+		};
+		case "copilot-cli": return {
+			harness,
+			supported: true,
+			executable: "copilot",
+			oneShot: [],
+			promptFlag: "-p",
+			modelFlag: "--model",
+			permission: {
+				values: [],
+				unattended: ["--allow-all"]
+			},
+			outputFormats: [{
+				name: "text",
+				args: []
+			}, {
+				name: "json",
+				args: ["--output-format", "json"]
+			}],
+			transcript: {
+				path: "~/.copilot/session-state/<session-id>/events.jsonl",
+				baseDirEnv: "COPILOT_HOME"
+			},
+			exitCodes: [],
+			research: [
+				"E-COPILOT-H1",
+				"E-COPILOT-H2",
+				"E-COPILOT-H3"
+			]
+		};
+		case "cursor": return {
+			harness,
+			supported: true,
+			executable: "cursor-agent",
+			oneShot: ["-p"],
+			modelFlag: "--model",
+			permission: {
+				values: [],
+				unattended: ["--force"]
+			},
+			outputFormats: [
+				{
+					name: "text",
+					args: []
+				},
+				{
+					name: "json",
+					args: ["--output-format", "json"]
+				},
+				{
+					name: "stream-json",
+					args: ["--output-format", "stream-json"]
+				}
+			],
+			exitCodes: [{
+				code: 0,
+				meaning: "success"
+			}, {
+				code: 1,
+				meaning: "failure"
+			}],
+			research: [
+				"E-CUR-H1",
+				"E-CUR-H2",
+				"E-CUR-H3"
+			]
+		};
+		case "grok": return {
+			harness,
+			supported: true,
+			executable: "grok",
+			oneShot: ["-p"],
+			modelFlag: "--model",
+			permission: {
+				flag: "--permission-mode",
+				values: [
+					"default",
+					"acceptEdits",
+					"auto",
+					"dontAsk",
+					"bypassPermissions",
+					"plan"
+				],
+				unattended: ["--permission-mode", "bypassPermissions"]
+			},
+			outputFormats: [
+				{
+					name: "plain",
+					args: []
+				},
+				{
+					name: "json",
+					args: ["--output-format", "json"]
+				},
+				{
+					name: "streaming-json",
+					args: ["--output-format", "streaming-json"]
+				},
+				{
+					name: "streaming-messages-json",
+					args: ["--output-format", "streaming-messages-json"]
+				},
+				{
+					name: "stream-json",
+					args: ["--output-format", "stream-json"]
+				}
+			],
+			exitCodes: [],
+			research: ["E-GROK-H1"]
+		};
+		case "gemini-cli": return {
+			harness,
+			supported: true,
+			executable: "gemini",
+			oneShot: [],
+			promptFlag: "-p",
+			modelFlag: "--model",
+			permission: {
+				flag: "--approval-mode",
+				values: [
+					"default",
+					"auto_edit",
+					"yolo",
+					"plan"
+				],
+				unattended: ["--approval-mode", "yolo"]
+			},
+			outputFormats: [
+				{
+					name: "text",
+					args: []
+				},
+				{
+					name: "json",
+					args: ["--output-format", "json"],
+					usage: {
+						tokens: "stats",
+						accumulate: "last"
+					}
+				},
+				{
+					name: "stream-json",
+					args: ["--output-format", "stream-json"],
+					usage: {
+						event: "result",
+						tokens: "stats",
+						accumulate: "last"
+					}
+				}
+			],
+			transcript: { path: "~/.gemini/tmp/<project_hash>/chats/" },
+			exitCodes: [
+				{
+					code: 0,
+					meaning: "success"
+				},
+				{
+					code: 1,
+					meaning: "general error or API failure"
+				},
+				{
+					code: 42,
+					meaning: "input error: an invalid prompt or arguments"
+				},
+				{
+					code: 53,
+					meaning: "turn limit exceeded"
+				}
+			],
+			research: [
+				"E-GEM-H1",
+				"E-GEM-H2",
+				"E-GEM-H3"
+			]
+		};
+		case "qwen-code": return {
+			harness,
+			supported: true,
+			executable: "qwen",
+			oneShot: [],
+			promptFlag: "-p",
+			modelFlag: "--model",
+			permission: {
+				flag: "--approval-mode",
+				values: [
+					"plan",
+					"default",
+					"auto-edit",
+					"auto",
+					"yolo"
+				],
+				unattended: ["--approval-mode", "yolo"]
+			},
+			outputFormats: [
+				{
+					name: "text",
+					args: []
+				},
+				{
+					name: "json",
+					args: ["--output-format", "json"],
+					usage: qwenUsage
+				},
+				{
+					name: "stream-json",
+					args: ["--output-format", "stream-json"],
+					usage: qwenUsage
+				}
+			],
+			transcript: { path: "~/.qwen/projects/<sanitized-cwd>/chats/" },
+			exitCodes: [
+				{
+					code: 53,
+					meaning: "turn limit exceeded"
+				},
+				{
+					code: 55,
+					meaning: "tool-call or wall-time budget exceeded"
+				},
+				{
+					code: 130,
+					meaning: "interrupted by SIGINT"
+				}
+			],
+			research: ["E-QWEN-H1", "E-QWEN-H2"]
+		};
+		case "vscode-copilot": return {
+			harness,
+			supported: false,
+			reason: "agent mode runs inside the editor; the docs point terminal use to the Copilot CLI",
+			research: ["E-VSC-H1"]
+		};
+		case "opencode": return {
+			harness,
+			supported: "unknown",
+			reason: `\`opencode run\` ${unverified}`,
+			research: ["E-OC-H1"]
+		};
+		case "kilo": return {
+			harness,
+			supported: "unknown",
+			reason: `\`kilo run\` ${unverified}`,
+			research: ["E-KILO-H1"]
+		};
+		case "cline": return {
+			harness,
+			supported: "unknown",
+			reason: `the Cline CLI ${unverified}`,
+			research: ["E-CLINE-H1"]
+		};
+		case "crush": return {
+			harness,
+			supported: "unknown",
+			reason: `\`crush run\` ${unverified}`,
+			research: ["E-CRUSH-H1"]
+		};
+		case "openhands": return {
+			harness,
+			supported: "unknown",
+			reason: `\`openhands --headless\` ${unverified}`,
+			research: ["E-OH-H1"]
+		};
+		case "augment": return {
+			harness,
+			supported: "unknown",
+			reason: `\`auggie --print\` ${unverified}`,
+			research: ["E-AUG-H1"]
+		};
+	}
+}
+function isExecutable(path, platform) {
+	try {
+		if (!statSync(path).isFile()) return false;
+		if (platform !== "win32") accessSync(path, constants.X_OK);
+		return true;
+	} catch {
+		return false;
+	}
+}
+/** True when two PATH hits are the same inode (Grok's `cursor-agent` alias of `grok`, E-GROK-N1). */
+function sameFile(left, right) {
+	try {
+		const a = statSync(realpathSync(left));
+		const b = statSync(realpathSync(right));
+		return a.dev === b.dev && a.ino === b.ino;
+	} catch {
+		return false;
+	}
+}
+/**
+* The harnesses installed on this machine: those whose verified headless executable (R9) is on `PATH`
+* (`.research/harness-detection/conclusion.md`, R11). The executable is not run.
+*
+* A harness with no verified command is never reported. That includes the Cursor IDE without `cursor-agent`
+* and Copilot in VS Code: every other signal for them, such as a `cursor` or `code` command or an app,
+* user-data, or extension folder, was checked and rejected (E-CUR-N1, E-CUR-N2, E-VSC-N1–N5). `agent` on
+* `PATH` is not accepted (E-GROK-N3). A `cursor-agent` that is the same file as `grok` is Grok's installer
+* alias, not Cursor (E-GROK-N1).
+*/
+function installedHarnesses({ env = process.env, platform = process.platform } = {}) {
+	const windows = platform === "win32";
+	const dirs = (env["PATH"] ?? env["Path"] ?? "").split(windows ? win32.delimiter : posix.delimiter).filter(Boolean);
+	const extensions = windows ? (env["PATHEXT"] || ".COM;.EXE;.BAT;.CMD").split(";").filter(Boolean) : [""];
+	const found = [];
+	for (const harness of harnessIds) {
+		const invocation = headlessInvocation(harness);
+		if (invocation.supported !== true) continue;
+		const { executable, research } = invocation;
+		const path = dirs.flatMap((dir) => extensions.map((ext) => join(dir, `${executable}${ext}`))).find((candidate) => isExecutable(candidate, platform));
+		if (path) found.push({
+			harness,
+			executable,
+			path,
+			evidence: [path],
+			research
+		});
+	}
+	const grok = found.find((entry) => entry.harness === "grok");
+	return grok === void 0 ? found : found.filter((entry) => entry.harness !== "cursor" || !sameFile(entry.path, grok.path));
+}
+// ../../node_modules/.pnpm/cyber-mux@0.13.0/node_modules/cyber-mux/dist/backend-zYJ536sk.mjs
 const KNOWN_MUX = [
 	"tmux",
 	"rmux",
@@ -5078,29 +5967,7 @@ const herdrMuxAdapter = withJumpHistory({
 		return parseMovedPane(out, "herdr pane move");
 	},
 	listPanes(exec) {
-		const out = exec("herdr", ["pane", "list"]);
-		if (!out) return [];
-		let panes;
-		try {
-			panes = JSON.parse(out)?.result?.panes;
-		} catch {
-			return [];
-		}
-		if (!Array.isArray(panes)) return [];
-		return panes.filter((p) => typeof p?.pane_id === "string").map((p) => {
-			const harness = p.agent || void 0;
-			const label = p.label || void 0;
-			const agentStatus = toAgentStatus(p.agent_status);
-			return {
-				id: p.pane_id,
-				mux: "herdr",
-				floating: false,
-				...harness !== void 0 ? { harness } : {},
-				...agentStatus !== void 0 ? { agentStatus } : {},
-				...p.cwd !== void 0 ? { cwd: p.cwd } : {},
-				...label !== void 0 ? { label } : {}
-			};
-		});
+		return listHerdrPanes(exec);
 	},
 	regions: {
 		describeRegion(exec, target) {
@@ -5720,6 +6587,51 @@ function paneRead(exec, target, source, lines) {
 	];
 	if (lines != null) args.push("--lines", String(lines));
 	return exec("herdr", args) ?? "";
+}
+/**
+* Whether a pane herdr names `cursor` runs Grok Build, decided by cyber-agentkit, which owns harness
+* detection. `installedHarnesses()` reports `grok` when the `grok` CLI is on `PATH`, and reports a
+* `cursor-agent` only when it is a separate Cursor install: a `cursor-agent` that is the same file as
+* `grok` is Grok's installer alias (E-GROK-N1), and `agent` on `PATH` is never accepted (E-GROK-N3).
+* So `grok` present and no `cursor` entry is Grok Build; a separate `cursor-agent` keeps the pane
+* `cursor`, and so does a machine without the `grok` CLI.
+*/
+function cursorPaneIsGrok(installed) {
+	return installed.some((h) => h.harness === "grok") && !installed.some((h) => h.harness === "cursor");
+}
+/**
+* `herdrMuxAdapter.listPanes`, with the installed-harness probe injectable so a test never scans the
+* real `PATH`. The probe runs at most once per listing, and only when a pane reports `cursor`.
+*/
+function listHerdrPanes(exec, probe = installedHarnesses) {
+	const out = exec("herdr", ["pane", "list"]);
+	if (!out) return [];
+	let panes;
+	try {
+		panes = JSON.parse(out)?.result?.panes;
+	} catch {
+		return [];
+	}
+	if (!Array.isArray(panes)) return [];
+	let grok;
+	const isGrok = () => grok ??= cursorPaneIsGrok(probe());
+	return panes.filter((p) => typeof p?.pane_id === "string").map((p) => {
+		const detected = p.agent || void 0;
+		const harness = detected === "cursor" && isGrok() ? "grok" : detected;
+		const harnessAlias = harness !== detected ? detected : void 0;
+		const label = p.label || void 0;
+		const agentStatus = toAgentStatus(p.agent_status);
+		return {
+			id: p.pane_id,
+			mux: "herdr",
+			floating: false,
+			...harness !== void 0 ? { harness } : {},
+			...harnessAlias !== void 0 ? { harnessAlias } : {},
+			...agentStatus !== void 0 ? { agentStatus } : {},
+			...p.cwd !== void 0 ? { cwd: p.cwd } : {},
+			...label !== void 0 ? { label } : {}
+		};
+	});
 }
 /**
 * The agent-wait STATE-SET refusal — what an `AgentLifecycle` backend answers when it has the native
@@ -9165,320 +10077,6 @@ function migrateStore(from, to) {
 		briefs
 	};
 }
-// ../../node_modules/.pnpm/cyber-agentkit@2.27.0/node_modules/cyber-agentkit/dist/registry-read-SSAhkyLU.js
-const isOne = (value) => value === "1";
-const isSet = (value) => value !== "";
-const claudeCode = {
-	name: "CLAUDECODE",
-	matches: isOne,
-	description: "Claude Code sets CLAUDECODE=1 in subprocesses it spawns; IDE extensions also set it in integrated terminals",
-	research: "E-CC-D1"
-};
-const rules = [
-	{
-		harness: "claude-code",
-		all: [claudeCode, {
-			name: "CLAUDE_CODE_CHILD_SESSION",
-			matches: isOne,
-			description: "Claude Code sets CLAUDE_CODE_CHILD_SESSION=1 for tool, hook, and status line subprocesses",
-			research: "E-CC-D3"
-		}]
-	},
-	{
-		harness: "claude-code",
-		all: [claudeCode, {
-			name: "CLAUDE_CODE_SESSION_ID",
-			matches: isSet,
-			description: "Claude Code sets CLAUDE_CODE_SESSION_ID in tool, hook, and stdio MCP server subprocesses",
-			research: "E-CC-D6"
-		}]
-	},
-	{
-		harness: "grok",
-		all: [{
-			name: "GROK_AGENT",
-			matches: isOne,
-			description: "Grok Build sets GROK_AGENT=1 on agent shell commands; the same name is also a user-set agent-profile selector, so only the value 1 counts",
-			research: "E-GROK-D1"
-		}]
-	},
-	{
-		harness: "grok",
-		all: [{
-			name: "GROK_HOOK_EVENT",
-			matches: isSet,
-			description: "Grok Build sets GROK_HOOK_EVENT for hook commands",
-			research: "E-GROK-D4"
-		}, {
-			name: "GROK_WORKSPACE_ROOT",
-			matches: isSet,
-			description: "Grok Build sets GROK_WORKSPACE_ROOT for hook commands",
-			research: "E-GROK-D4"
-		}]
-	},
-	{
-		harness: "cursor",
-		all: [{
-			name: "CURSOR_AGENT",
-			matches: isOne,
-			description: "Cursor sets CURSOR_AGENT=1 on terminal commands its agent runs",
-			research: "E-CUR-D1"
-		}],
-		none: [{
-			name: "GROK_AGENT",
-			matches: isOne,
-			description: "Grok Build also sets CURSOR_AGENT=1; GROK_AGENT=1 means the process is grok",
-			research: "E-GROK-D2"
-		}]
-	},
-	{
-		harness: "cursor",
-		all: [{
-			name: "CURSOR_VERSION",
-			matches: isSet,
-			description: "Cursor sets CURSOR_VERSION for hook commands",
-			research: "E-CUR-D10"
-		}, {
-			name: "CURSOR_PROJECT_DIR",
-			matches: isSet,
-			description: "Cursor sets CURSOR_PROJECT_DIR for hook commands",
-			research: "E-CUR-D10"
-		}],
-		none: [{
-			name: "GROK_HOOK_EVENT",
-			matches: isSet,
-			description: "Grok Build injects CURSOR_VERSION and CURSOR_PROJECT_DIR on Cursor-compat hooks; GROK_HOOK_EVENT means the process is grok",
-			research: "E-GROK-D5"
-		}, {
-			name: "GROK_AGENT",
-			matches: isOne,
-			description: "Grok Build also sets CURSOR_AGENT=1; GROK_AGENT=1 means the process is grok",
-			research: "E-GROK-D2"
-		}]
-	},
-	{
-		harness: "codex",
-		all: [{
-			name: "CODEX_THREAD_ID",
-			matches: isSet,
-			description: "Codex injects CODEX_THREAD_ID into shell tool commands, even under a restrictive shell env policy",
-			research: "E-CODEX-D2"
-		}]
-	},
-	{
-		harness: "copilot-cli",
-		all: [{
-			name: "COPILOT_CLI",
-			matches: isOne,
-			description: "Copilot CLI sets COPILOT_CLI=1 in its subprocesses",
-			research: "E-COPILOT-D1"
-		}]
-	},
-	{
-		harness: "copilot-cli",
-		all: [{
-			name: "COPILOT_AGENT_SESSION_ID",
-			matches: isSet,
-			description: "Copilot CLI passes COPILOT_AGENT_SESSION_ID to shell commands and MCP servers",
-			research: "E-COPILOT-D2"
-		}]
-	},
-	{
-		harness: "copilot-cli",
-		all: [{
-			name: "COPILOT_PLUGIN_ROOT",
-			matches: isSet,
-			description: "Copilot CLI passes COPILOT_PLUGIN_ROOT to plugin hooks",
-			research: "E-COPILOT-D6"
-		}]
-	},
-	{
-		harness: "opencode",
-		all: [{
-			name: "OPENCODE",
-			matches: isOne,
-			description: "OpenCode sets OPENCODE=1 for shell tool commands and MCP servers; Kilo Code, its fork, sets it too",
-			research: "E-OC-D1"
-		}, {
-			name: "OPENCODE_PID",
-			matches: isSet,
-			description: "OpenCode sets OPENCODE_PID for shell tool commands and MCP servers; Kilo Code sets KILO_PID instead",
-			research: "E-OC-D2"
-		}]
-	},
-	{
-		harness: "kilo",
-		all: [{
-			name: "KILO",
-			matches: isOne,
-			description: "Kilo Code sets KILO=1 for shell tool commands and MCP servers",
-			research: "E-KILO-D2"
-		}, {
-			name: "KILO_PID",
-			matches: isSet,
-			description: "Kilo Code sets KILO_PID for shell tool commands and MCP servers",
-			research: "E-KILO-D1"
-		}]
-	},
-	{
-		harness: "gemini-cli",
-		all: [{
-			name: "GEMINI_CLI",
-			matches: isOne,
-			description: "Gemini CLI sets GEMINI_CLI=1 for shell tool commands and MCP stdio servers",
-			research: "E-GEM-D1"
-		}]
-	},
-	{
-		harness: "qwen-code",
-		all: [{
-			name: "QWEN_CODE",
-			matches: isOne,
-			description: "Qwen Code sets QWEN_CODE=1 for shell tool commands, not for MCP servers or hooks",
-			research: "E-QWEN-D1"
-		}]
-	},
-	{
-		harness: "vscode-copilot",
-		all: [{
-			name: "COPILOT_AGENT",
-			matches: isOne,
-			description: "VS Code 1.121+ sets COPILOT_AGENT=1 on terminals its Copilot agent runs commands in",
-			research: "E-VSC-D1"
-		}]
-	},
-	{
-		harness: "cline",
-		all: [{
-			name: "CLINE_ACTIVE",
-			matches: (value) => value === "true",
-			description: "Cline's VS Code extension sets CLINE_ACTIVE=true on the terminals it creates; the Cline CLI does not",
-			research: "E-CLINE-D1"
-		}]
-	},
-	{
-		harness: "crush",
-		all: [{
-			name: "CRUSH",
-			matches: isOne,
-			description: "Crush sets CRUSH=1 for bash tool and hook commands, not for MCP servers",
-			research: "E-CRUSH-D1"
-		}]
-	},
-	{
-		harness: "openhands",
-		all: [{
-			name: "AI_AGENT",
-			matches: (value) => value === "openhands",
-			description: "OpenHands (SDK 1.40.1 and later) sets AI_AGENT=openhands for terminal tool and hook commands when AI_AGENT is unset; other vendors use the name with other values",
-			research: "E-OH-D1"
-		}]
-	},
-	{
-		harness: "openhands",
-		all: [{
-			name: "OPENHANDS_EVENT_TYPE",
-			matches: isSet,
-			description: "OpenHands sets OPENHANDS_EVENT_TYPE for hook commands",
-			research: "E-OH-D4"
-		}, {
-			name: "OPENHANDS_PROJECT_DIR",
-			matches: isSet,
-			description: "OpenHands sets OPENHANDS_PROJECT_DIR for hook commands",
-			research: "E-OH-D4"
-		}]
-	},
-	{
-		harness: "augment",
-		all: [{
-			name: "AUGMENT_HOOK_EVENT",
-			matches: isSet,
-			description: "The Auggie CLI sets AUGMENT_HOOK_EVENT for hook commands; its shell commands carry no marker",
-			research: "E-AUG-D3"
-		}, {
-			name: "AUGMENT_PROJECT_DIR",
-			matches: isSet,
-			description: "The Auggie CLI sets AUGMENT_PROJECT_DIR for hook commands",
-			research: "E-AUG-D3"
-		}]
-	}
-];
-/**
-* Detect which AI agent harness this process is running under, from its environment.
-*
-* Reports `unknown` rather than guessing: when no rule matches, and when rules for more than one
-* harness match.
-*/
-function detectHarness$1(options = {}) {
-	const env = options.env ?? process.env;
-	const evidence = [];
-	const candidates = [];
-	for (const rule of rules) {
-		const found = rule.all.filter((signal) => {
-			const value = env[signal.name];
-			return value !== void 0 && signal.matches(value);
-		});
-		for (const signal of found) if (!evidence.some((e) => e.harness === rule.harness && e.signal === signal.name)) evidence.push({
-			harness: rule.harness,
-			signal: signal.name,
-			description: signal.description,
-			research: signal.research
-		});
-		const blocked = (rule.none ?? []).some((signal) => {
-			const value = env[signal.name];
-			return value !== void 0 && signal.matches(value);
-		});
-		if (found.length === rule.all.length && !blocked && !candidates.includes(rule.harness)) candidates.push(rule.harness);
-	}
-	return {
-		harness: candidates.length === 1 ? candidates[0] : "unknown",
-		evidence,
-		candidates
-	};
-}
-new Set("a an and are as at be by can do does for from has have how in into is it its of on or that the their this to what when which with without".split(" "));
-/** The repository that holds the registry, its branch, and the folder of entries in it. */
-const interfaceRegistry = {
-	owner: "cyber-uni",
-	repo: "cyber-agentkit",
-	branch: "main",
-	folder: "registry/interfaces"
-};
-interfaceRegistry.folder;
-/** The web page of one registry folder. */
-function registryFolderUrl(folder) {
-	return `https://github.com/${interfaceRegistry.owner}/${interfaceRegistry.repo}/tree/${interfaceRegistry.branch}/${folder}`;
-}
-registryFolderUrl(interfaceRegistry.folder);
-registryFolderUrl({
-	folder: "registry/capabilities",
-	noun: "capability reference",
-	short: "capability reference",
-	counted: ["system", "systems"],
-	branch: "register-capabilities"
-}.folder);
-[
-	{
-		extension: ".json",
-		format: "json"
-	},
-	{
-		extension: ".yaml",
-		format: "yaml"
-	},
-	{
-		extension: ".yml",
-		format: "yaml"
-	},
-	{
-		extension: ".toml",
-		format: "toml"
-	},
-	{
-		extension: ".txt",
-		format: "txt"
-	}
-].map(({ extension }) => extension);
 // ../../node_modules/.pnpm/cyber-agentkit@2.27.0/node_modules/cyber-agentkit/dist/worktrees.js
 /**
 * Whether a checkout has uncommitted changes, tracked or untracked, or `undefined` when git could not
@@ -10552,7 +11150,7 @@ async function exists(path) {
 		return false;
 	}
 }
-// ../../node_modules/.pnpm/cyber-mux@0.12.0/node_modules/cyber-mux/dist/worktree.mjs
+// ../../node_modules/.pnpm/cyber-mux@0.13.0/node_modules/cyber-mux/dist/worktree.mjs
 /**
 * This module's own refusals and failures — plain cyber-mux prose, never a dependency's raw words.
 * `reportWorktreeFailure` (`cli.ts`) forwards a `WorktreeGitError`'s message onto stdout verbatim
