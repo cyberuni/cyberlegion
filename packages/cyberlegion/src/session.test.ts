@@ -118,8 +118,14 @@ let worktreeAddCalls: string[][]
 // The real "primary checkout" — writable, since spawn actually mkdir's the worktree marker under
 // it; `git` itself is faked via `fakeExec` below, so no real git repo is required here.
 let primaryRoot: string
+// The wake names a neutral-path copy of the brief (issue #330), written under the cache dir — kept in
+// a temp dir here so no test writes to the real ~/.cache.
+let cacheHome: string
+const wakeCopy = (agent: { id: string }) => join(cacheHome, 'legion-briefs', `${agent.id}.md`)
 
 beforeEach(() => {
+	cacheHome = mkdtempSync(join(tmpdir(), 'cl-cache-'))
+	vi.stubEnv('XDG_CACHE_HOME', cacheHome)
 	store = new FileStore(join(mkdtempSync(join(tmpdir(), 'cl-')), 'hub'))
 	primaryRoot = mkdtempSync(join(tmpdir(), 'cl-primary-'))
 	sent = []
@@ -233,13 +239,15 @@ describe('spawn opens a pane + pre-registers the peer', () => {
 		// actually reached the pane, since spawnAndWake could otherwise bypass spawnDoorbell. The
 		// "then begin" half matters: a doorbell saying "read your brief at X, then wait" satisfies a
 		// read-only bar while contradicting the contract.
-		expect(isBriefInstruction(typed, res.agent.brief as string)).toBe(true)
+		expect(isBriefInstruction(typed, wakeCopy(res.agent))).toBe(true)
 		// ...and the path it names must be where the brief ACTUALLY IS. Asserting only that the text
 		// contains `res.agent.brief` is a self-set bar — that field is written by the very code under
 		// test, and the store keys briefs by agent id, so the two can diverge and the peer gets rung
 		// with a path to a file that is not there (the exact failure ADR-0032 exists to prevent).
 		expect(res.agent.brief).toBeTruthy()
-		expect(typed).toContain(res.agent.brief)
+		expect(typed).toContain(wakeCopy(res.agent))
+		expect(typed).not.toContain(res.agent.brief as string)
+		expect(readFileSync(wakeCopy(res.agent), 'utf8')).toBe(TASK)
 		// Containment alone is too weak: a doorbell naming a DECORATED superstring of the real path
 		// ("<brief>.bak", or the path shell-quoted) contains it while pointing at a file that does
 		// not exist. Pull the path back out of the doorbell text and read it.
@@ -249,7 +257,7 @@ describe('spawn opens a pane + pre-registers the peer', () => {
 		// located by the path it names, not by word order — "your brief … read it" is as conforming
 		// as "read your brief at …", and a locator that assumed one ordering failed as if the TARGET
 		// were wrong.
-		const ring = sent.find((a) => a.includes('-l') && a.some((x) => x.includes(res.agent.brief as string)))
+		const ring = sent.find((a) => a.includes('-l') && a.some((x) => x.includes(wakeCopy(res.agent))))
 		expect(ring ? ring[ring.indexOf('-t') + 1] : undefined).toBe(res.pane)
 		expect(readFileSync(res.agent.brief as string, 'utf8')).toBe(TASK)
 		// ...and the brief's body is never typed into the pane, only its path
@@ -2218,7 +2226,7 @@ describe('spec:cyberlegion/unit/lifecycle spawn answers the folder-trust prompt 
 		expect(res.trustBlocked).toBeUndefined()
 		const down = sentIndex((a) => a.at(-1) === 'Down')
 		const enter = sentIndex((a) => a.at(-1) === 'Enter' && sent.indexOf(a) > down)
-		const doorbell = sentIndex(isDoorbell(res.agent.brief as string))
+		const doorbell = sentIndex(isDoorbell(wakeCopy(res.agent)))
 		// Down (onto "Yes"), then Enter, then — only after the prompt cleared — the doorbell
 		expect(down).toBeGreaterThan(-1)
 		expect(enter).toBeGreaterThan(down)
@@ -2236,7 +2244,7 @@ describe('spec:cyberlegion/unit/lifecycle spawn answers the folder-trust prompt 
 		expect(res.rung).toBe(false)
 		// no trust key, no doorbell: nothing after the launch command reached the pane
 		expect(sent.some((a) => a.at(-1) === 'Down')).toBe(false)
-		expect(sent.some(isDoorbell(res.agent.brief as string))).toBe(false)
+		expect(sent.some(isDoorbell(wakeCopy(res.agent)))).toBe(false)
 		expect(res.trustBlocked).toContain(resolve(existingDir))
 		expect(res.trustBlocked).toContain('claude')
 		expect(res.trustBlocked).toContain(res.pane)
@@ -2253,7 +2261,7 @@ describe('spec:cyberlegion/unit/lifecycle spawn answers the folder-trust prompt 
 		expectSpawnEffectIntact(res, worktreeAddCalls)
 		expect(res.trust).toBe('stuck')
 		expect(res.rung).toBe(false)
-		expect(sent.some(isDoorbell(res.agent.brief as string))).toBe(false)
+		expect(sent.some(isDoorbell(wakeCopy(res.agent)))).toBe(false)
 		expect(res.trustBlocked).toContain(res.agent.cwd)
 		expect(res.trustBlocked).toContain('codex')
 	})
@@ -2269,7 +2277,7 @@ describe('spec:cyberlegion/unit/lifecycle spawn answers the folder-trust prompt 
 		// Codex already highlights "1. Yes, continue", so only Enter is needed to confirm it
 		const launched = sentIndex((a) => a.at(-1) === 'Enter')
 		expect(sent.slice(launched + 1).some((a) => a.at(-1) === 'Enter')).toBe(true)
-		expect(sent.some(isDoorbell(res.agent.brief as string))).toBe(false)
+		expect(sent.some(isDoorbell(wakeCopy(res.agent)))).toBe(false)
 	})
 
 	it('a spawn whose pane settles without a trust prompt sends no trust keys', async () => {
@@ -2280,7 +2288,7 @@ describe('spec:cyberlegion/unit/lifecycle spawn answers the folder-trust prompt 
 		)
 		expect(res.trust).toBe('none')
 		expect(sent.some((a) => a.at(-1) === 'Down')).toBe(false)
-		expect(sent.some(isDoorbell(res.agent.brief as string))).toBe(true)
+		expect(sent.some(isDoorbell(wakeCopy(res.agent)))).toBe(true)
 	})
 })
 

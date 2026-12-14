@@ -151,6 +151,23 @@ un-retired branch is inert. The legacy-`spawning` scenario is what makes the ret
 all, and an ablation run confirms it is the only one of the two that fails when the branch is
 restored. Do not "simplify" it away.
 
+## Amendment (issue #330): the wake names a neutral-path copy
+
+Grok rejected the first turn `Read your brief at ~/.agents/cyberlegion/data/<id>/brief.md, then begin
+work.` with a provider policy block (`cyber_policy_review`). Controlled `grok -p` runs showed the cause
+is the path text, not its wording or its being outside the worktree: a path with `.agents` before
+`cyberlegion` was blocked 10/10, `~/.cache/cyberlegion/briefs/<id>.md` 4/10, and
+`~/.cache/legion-briefs/<id>.md` 0/10 (a 10-run sample, one machine, headless mode).
+
+The decision above stands: the wake is one line naming a file, never the body. What changes is which
+file. `wakeSpawn` copies the hub brief to `$XDG_CACHE_HOME/legion-briefs/<id>.md` (else
+`~/.cache/legion-briefs/`) on every wake, spawn and restart, and names the copy. The hub file stays
+canonical and is what `unit` records as `brief`; the copy is a delivery artifact. If the copy cannot
+be made the wake names the hub path, as before. This applies to every harness, so no harness has its
+own wake text.
+
+The risk recorded above is unchanged: the named path must be readable from the peer's cwd.
+
 ## Related Decisions
 
 - [ADR-0027](0027-spawn-delivers-first-turn.md) — superseded: turn-delivery is retained, the

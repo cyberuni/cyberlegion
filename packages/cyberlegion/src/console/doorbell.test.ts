@@ -1,4 +1,4 @@
-import { mkdtempSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { MuxAdapter } from 'cyber-mux'
@@ -7,7 +7,15 @@ import type { Exec } from '../identity.ts'
 import { claimPresence, registerStanding, saveAgent } from '../identity.ts'
 import { FileStore } from '../store/file-store.ts'
 import type { AgentRecord } from '../store/store.ts'
-import { DELIVERY_DOORBELL, isRingText, resumeDoorbell, spawnDoorbell, wakeRecipient, wakeSpawn } from './doorbell.ts'
+import {
+	DELIVERY_DOORBELL,
+	isRingText,
+	resumeDoorbell,
+	spawnDoorbell,
+	wakeBriefCopy,
+	wakeRecipient,
+	wakeSpawn,
+} from './doorbell.ts'
 
 // spec: mail/doorbell/doorbell.feature — one test per frozen scenario, unit-level with a fake
 // MuxAdapter (mirrors cyber-mux's own nudge.test.ts fakeAdapter: reads queue + submit spy, text vs
@@ -629,5 +637,52 @@ describe('isRingText', () => {
 		expect(isRingText('half a thought')).toBe(false)
 		expect(isRingText(`why does it say ${DELIVERY_DOORBELL}`)).toBe(false)
 		expect(isRingText('wake up', 'wake up and rebase')).toBe(false)
+	})
+})
+
+// Issue #330: the provider's policy check blocked a first turn naming a path with `.agents` before
+// `cyberlegion` (the hub layout). The wake names a neutral-path COPY of the hub brief; the hub file
+// stays canonical.
+describe('spec:cyberlegion/unit/lifecycle wake copy of the brief', () => {
+	function hubBrief(id: string, body: string): { path: string; cache: string } {
+		const root = mkdtempSync(join(tmpdir(), 'wake-copy-'))
+		const dir = join(root, '.agents', 'cyberlegion', 'data', id)
+		mkdirSync(dir, { recursive: true })
+		const path = join(dir, 'brief.md')
+		writeFileSync(path, body)
+		return { path, cache: join(root, 'cache', 'legion-briefs') }
+	}
+
+	it('copies the brief to <cache>/<id>.md and returns that path', () => {
+		const { path, cache } = hubBrief('ab12cd', 'do the thing')
+		const copy = wakeBriefCopy(path, cache)
+		expect(copy).toBe(join(cache, 'ab12cd.md'))
+		expect(readFileSync(copy, 'utf8')).toBe('do the thing')
+		expect(readFileSync(path, 'utf8')).toBe('do the thing') // hub copy stays canonical
+	})
+
+	it('refreshes the copy when the brief changed since the last wake', () => {
+		const { path, cache } = hubBrief('ab12cd', 'v1')
+		wakeBriefCopy(path, cache)
+		writeFileSync(path, 'v2')
+		expect(readFileSync(wakeBriefCopy(path, cache), 'utf8')).toBe('v2')
+	})
+
+	it('falls back to the original path when the copy cannot be made', () => {
+		const { cache } = hubBrief('ab12cd', 'x')
+		expect(wakeBriefCopy('/nowhere/ab12cd/brief.md', cache)).toBe('/nowhere/ab12cd/brief.md')
+	})
+
+	it('the spawn doorbell names the copy, not the hub path', async () => {
+		const { path, cache } = hubBrief('ab12cd', 'do the thing')
+		const { adapter, sendCalls } = fakeAdapter([BEFORE_RING, BEFORE_RING, SPAWN_SCROLLED_OUT])
+		await wakeSpawn(
+			() => adapter,
+			exec,
+			{ target: { id: '%1' }, briefPath: path, briefCacheDir: cache },
+			{ sleep: async () => {} },
+		)
+		expect(sendCalls[0]).toBe(`Read your brief at ${join(cache, 'ab12cd.md')}, then begin work.`)
+		expect(sendCalls[0]).not.toContain('.agents')
 	})
 })

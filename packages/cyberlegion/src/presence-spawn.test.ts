@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { tmuxMuxAdapter } from 'cyber-mux'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { wakeRecipient } from './console/doorbell.ts'
 import {
 	type AgentRecord,
@@ -48,6 +48,8 @@ let nextPane: number
 
 beforeEach(() => {
 	root = mkdtempSync(join(tmpdir(), 'cl-presence-'))
+	// the wake names a copy of the brief under the cache dir (issue #330) — keep it out of ~/.cache
+	vi.stubEnv('XDG_CACHE_HOME', join(root, 'cache'))
 	store = new FileStore(join(root, 'hub'))
 	panes = new Map()
 	opened = []
@@ -197,7 +199,9 @@ describe('spec:cyberlegion/mail/doorbell — a standing owner with a home gets a
 		const unit = loadAgent(store, res.spawned as string) as AgentRecord
 		expect(store.readBrief(unit.id)).toContain('mail inbox --owner keeper')
 		expect(res.rung).toBe(true)
-		expect(panes.get(res.pane as string)?.posted.join('\n')).toContain(unit.brief as string)
+		expect(panes.get(res.pane as string)?.posted.join('\n')).toContain(
+			join(root, 'cache', 'legion-briefs', `${unit.id}.md`),
+		)
 	})
 
 	it("the home's folder-trust prompt is accepted", async () => {
@@ -207,7 +211,7 @@ describe('spec:cyberlegion/mail/doorbell — a standing owner with a home gets a
 		const pane = panes.get(res.pane as string) as Pane
 		expect(pane.trust).toBeUndefined()
 		expect(res.rung).toBe(true)
-		expect(pane.posted.join('\n')).toContain(loadAgent(store, res.spawned as string)?.brief as string)
+		expect(pane.posted.join('\n')).toContain(join(root, 'cache', 'legion-briefs', `${res.spawned}.md`))
 	})
 
 	it('a spawned unit stuck at its trust prompt is unbound and the send warns', async () => {
