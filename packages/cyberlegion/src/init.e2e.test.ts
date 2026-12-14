@@ -30,13 +30,25 @@ const MUX_ENV_KEYS = [
 	'CYBERLEGION_MUX',
 	'CYBERLEGION_MUX_PANE',
 ]
+function pathWithoutGrok(path: string): string {
+	return path
+		.split(':')
+		.filter((dir) => dir && !existsSync(join(dir, 'grok')))
+		.join(':')
+}
+
 function baseEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
 	const merged: NodeJS.ProcessEnv = { ...process.env, CLAUDE_CONFIG_DIR: claudeDir, ...env }
 	for (const k of Object.keys(merged)) {
 		const isHarnessKey =
-			k === 'CLAUDECODE' || k === 'CLAUDE_CODE_ENTRYPOINT' || k.startsWith('CURSOR') || k.startsWith('CODEX')
+			k === 'CLAUDECODE' ||
+			k === 'CLAUDE_CODE_ENTRYPOINT' ||
+			k.startsWith('CURSOR') ||
+			k.startsWith('CODEX') ||
+			k.startsWith('GROK')
 		if ((MUX_ENV_KEYS.includes(k) || isHarnessKey) && !(k in env)) delete merged[k]
 	}
+	if (env.PATH === undefined) merged.PATH = pathWithoutGrok(merged.PATH ?? '')
 	return merged
 }
 

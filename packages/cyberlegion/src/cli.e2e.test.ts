@@ -32,6 +32,13 @@ const MUX_ENV_KEYS = [
 	'CYBERLEGION_MUX',
 	'CYBERLEGION_MUX_PANE',
 ]
+function pathWithoutGrok(path: string): string {
+	return path
+		.split(':')
+		.filter((dir) => dir && !existsSync(join(dir, 'grok')))
+		.join(':')
+}
+
 function baseEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
 	const merged = { ...process.env, ...env }
 	for (const k of MUX_ENV_KEYS) if (!(k in env)) delete merged[k]
@@ -39,6 +46,7 @@ function baseEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
 	// PRESENCE for the cursor/codex families (`Object.keys(env).some(k => k.startsWith('CODEX'))`),
 	// so setting one to '' still detects a harness — only deletion clears the signal.
 	for (const [k, v] of Object.entries(env)) if (v === undefined) delete merged[k]
+	if (env.PATH === undefined) merged.PATH = pathWithoutGrok(merged.PATH ?? '')
 	return merged
 }
 
@@ -48,7 +56,7 @@ function baseEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
 function withoutHarnessSignals(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
 	const cleared: NodeJS.ProcessEnv = { ...env, CLAUDECODE: undefined, CLAUDE_CODE_ENTRYPOINT: undefined }
 	for (const k of Object.keys(process.env)) {
-		if (k.startsWith('CURSOR') || k.startsWith('CODEX')) cleared[k] = undefined
+		if (k.startsWith('CURSOR') || k.startsWith('CODEX') || k.startsWith('GROK')) cleared[k] = undefined
 	}
 	return cleared
 }

@@ -58,6 +58,7 @@ const VENDORS: Record<Harness, VendorSpec> = {
 	},
 	cursor: { file: '.cursor/hooks.json', shape: 'cursor', events: { SessionStart: 'sessionStart' }, pluginHook: false },
 	codex: { file: '.codex/hooks.json', shape: 'cursor', events: { SessionStart: 'SessionStart' }, pluginHook: true },
+	grok: { file: '.grok/hooks.json', shape: 'cursor', events: { SessionStart: 'SessionStart' }, pluginHook: true },
 }
 
 // Events an earlier init registered and no hook fires on any more. PostToolUse re-injected every unread
@@ -96,7 +97,7 @@ function writeJson(file: string, data: unknown): void {
  */
 export function install(harness: Harness, projectDir = process.cwd(), pin?: string): InstallResult[] {
 	const spec = VENDORS[harness]
-	if (!spec) throw new Error(`unknown harness "${harness}" (expected claude | cursor | codex)`)
+	if (!spec) throw new Error(`unknown harness "${harness}" (expected claude | cursor | grok | codex)`)
 	if (pin !== undefined) validatePin(pin)
 	const file = join(projectDir, spec.file)
 	const settings = readJson(file)
@@ -133,6 +134,25 @@ export function install(harness: Harness, projectDir = process.cwd(), pin?: stri
 		}
 	}
 	if (changed) writeJson(file, settings)
+	if (harness === 'grok') {
+		const cursorSpec = VENDORS.cursor
+		const cursorFile = join(projectDir, cursorSpec.file)
+		const cursorSettings = readJson(cursorFile)
+		let cursorChanged = false
+		for (const [canonical, vendorEvent] of Object.entries(cursorSpec.events) as [HookEvent, string][]) {
+			const removed = removeCursor(cursorSettings, vendorEvent, canonical)
+			if (!removed) continue
+			cursorChanged = true
+			results.push({
+				harness,
+				event: canonical,
+				vendorEvent,
+				file: cursorFile,
+				status: 'removed project hook',
+			})
+		}
+		if (cursorChanged) writeJson(cursorFile, cursorSettings)
+	}
 	return results
 }
 

@@ -8,7 +8,7 @@ todos:
   - content: "spec gate: cold spec-judge over the four touched suites; Clearance pre-authorized by issue 326"
     status: completed
   - content: "deliver: detection, launch, deprecation on stderr, grok effort and rules, reset, init"
-    status: pending
+    status: completed
   - content: "impl gate: cold impl-judge, every frozen scenario's verification passing"
     status: pending
   - content: "handoff: PR against main, Closes #326"
@@ -35,8 +35,8 @@ grok executable does not resolve, and the installed machine is a new scenario.
 
 ## NEXT
 
-Spec gate self-asserted. The four suites stay frozen. Next is deliver: implement detection, launch,
-deprecation on stderr, grok effort and rules, reset, and init against that contract.
+Deliver is in. The four suites stay frozen. Next is the impl gate: a cold impl-judge, every frozen
+scenario's verification passing.
 
 Held observations:
 

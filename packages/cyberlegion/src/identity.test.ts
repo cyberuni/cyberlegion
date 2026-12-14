@@ -7,8 +7,10 @@ import {
 	claimPresence,
 	clearPresence,
 	detectHarness,
+	detectHarnessResult,
 	type Exec,
 	fillConversations,
+	grokExecutableResolves,
 	type IdContext,
 	listAgents,
 	loadAgent,
@@ -17,6 +19,7 @@ import {
 	prune,
 	reconcile,
 	register,
+	registerSelf,
 	registerStanding,
 	resolveAgent,
 	resolvePresence,
@@ -212,7 +215,35 @@ describe('spec:cyberlegion/identity', () => {
 		})
 
 		it('an unrecognized explicit --harness is rejected', () => {
-			expect(() => detectHarness('grok', ctx({}))).toThrow(/claude \| cursor \| codex/)
+			expect(() => detectHarness('grok', { ...ctx({}), grokResolves: false })).toThrow(/claude \| cursor \| codex/)
+		})
+
+		it('an explicit --harness grok records grok when the grok executable resolves', () => {
+			expect(detectHarnessResult('grok', { ...ctx({}), grokResolves: true })).toEqual({
+				harness: 'grok',
+				cursorAlias: false,
+			})
+		})
+
+		it('an explicit --harness cursor returns grok and marks the cursor alias when the grok executable resolves', () => {
+			expect(detectHarnessResult('cursor', { ...ctx({}), grokResolves: true })).toEqual({
+				harness: 'grok',
+				cursorAlias: true,
+			})
+		})
+
+		it('an explicit --harness cursor stays cursor when the grok executable does not resolve', () => {
+			expect(detectHarnessResult('cursor', { ...ctx({}), grokResolves: false })).toEqual({
+				harness: 'cursor',
+				cursorAlias: false,
+			})
+		})
+
+		it.each([
+			[false, /claude \| cursor \| codex/],
+			[true, /claude \| cursor \| grok \| codex/],
+		] as const)('an unknown harness name is rejected', (grokResolves, allowed) => {
+			expect(() => detectHarness('gemini', { ...ctx({}), grokResolves })).toThrow(allowed)
 		})
 
 		// Scenario Outline: harness-specific env vars are detected absent --harness — CLAUDECODE,
@@ -223,15 +254,108 @@ describe('spec:cyberlegion/identity', () => {
 			['CURSOR_X', 'cursor'],
 			['CODEX_X', 'codex'],
 		] as const)('harness-specific env vars are detected absent --harness', (envKey, harness) => {
-			expect(detectHarness(undefined, ctx({ [envKey]: '1' }))).toBe(harness)
+			expect(detectHarness(undefined, { ...ctx({ [envKey]: '1' }), grokResolves: false })).toBe(harness)
+		})
+
+		it('a GROK env var is not a harness signal when the grok executable does not resolve', () => {
+			expect(detectHarness(undefined, { ...ctx({ GROK_X: '1' }), grokResolves: false })).toBeUndefined()
+		})
+
+		it('a GROK env var records grok when the grok executable resolves', () => {
+			expect(detectHarnessResult(undefined, { ...ctx({ GROK_X: '1' }), grokResolves: true })).toEqual({
+				harness: 'grok',
+				cursorAlias: false,
+			})
+		})
+
+		it('a CURSOR env var returns grok and marks the cursor alias when the grok executable resolves', () => {
+			expect(detectHarnessResult(undefined, { ...ctx({ CURSOR_X: '1' }), grokResolves: true })).toEqual({
+				harness: 'grok',
+				cursorAlias: true,
+			})
+		})
+
+		it('a GROK env var wins over a CURSOR env var and does not mark the cursor alias', () => {
+			expect(detectHarnessResult(undefined, { ...ctx({ GROK_X: '1', CURSOR_X: '1' }), grokResolves: true })).toEqual({
+				harness: 'grok',
+				cursorAlias: false,
+			})
 		})
 
 		it("absent env signals, the tmux pane's own running command is probed", () => {
-			expect(detectHarness(undefined, ctx({ TMUX_PANE: '%1' }, paneExec('cursor-agent')))).toBe('cursor')
+			expect(
+				detectHarness(undefined, { ...ctx({ TMUX_PANE: '%1' }, paneExec('cursor-agent')), grokResolves: false }),
+			).toBe('cursor')
+		})
+
+		it('a tmux pane running cursor-agent returns grok and marks the cursor alias when the grok executable resolves', () => {
+			expect(
+				detectHarnessResult(undefined, {
+					...ctx({ TMUX_PANE: '%1' }, paneExec('cursor-agent')),
+					grokResolves: true,
+				}),
+			).toEqual({ harness: 'grok', cursorAlias: true })
+		})
+
+		it('a tmux pane running grok records grok when the grok executable resolves', () => {
+			expect(
+				detectHarnessResult(undefined, { ...ctx({ TMUX_PANE: '%1' }, paneExec('grok')), grokResolves: true }),
+			).toEqual({ harness: 'grok', cursorAlias: false })
+		})
+
+		it('a tmux pane running grok is not a harness signal when the grok executable does not resolve', () => {
+			expect(
+				detectHarness(undefined, { ...ctx({ TMUX_PANE: '%1' }, paneExec('grok')), grokResolves: false }),
+			).toBeUndefined()
+		})
+
+		it('a tmux pane running agent records grok when the grok executable resolves', () => {
+			expect(
+				detectHarnessResult(undefined, { ...ctx({ TMUX_PANE: '%1' }, paneExec('agent')), grokResolves: true }),
+			).toEqual({ harness: 'grok', cursorAlias: false })
+		})
+
+		it('a tmux pane running agent records cursor when the grok executable does not resolve', () => {
+			expect(
+				detectHarnessResult(undefined, { ...ctx({ TMUX_PANE: '%1' }, paneExec('agent')), grokResolves: false }),
+			).toEqual({ harness: 'cursor', cursorAlias: false })
+		})
+
+		it('whether grok resolves is not probed through an injected git/mux exec', () => {
+			const calls: string[][] = []
+			const exec: Exec = (cmd, args) => {
+				calls.push([cmd, ...args])
+				return '/usr/bin/grok'
+			}
+			expect(grokExecutableResolves({ exec })).toBe(false)
+			expect(calls).toEqual([])
+		})
+
+		it('harness detection writes no record and prints no deprecation line', () => {
+			detectHarnessResult('cursor', { ...ctx({}), grokResolves: true })
+			expect(listAgents(store)).toEqual([])
 		})
 
 		it('an undetectable harness requires --harness rather than guessing', () => {
 			expect(() => register(ctx({}), { handle: 'a' })).toThrow(/harness/)
+		})
+
+		it('unit register stores grok and does not mark the cursor alias for --harness grok', () => {
+			const { rec, cursorAlias } = registerSelf(
+				{ ...ctx({ TMUX: 't', TMUX_PANE: '%1' }), grokResolves: true },
+				{ handle: 'a', harness: 'grok' },
+			)
+			expect(rec.harness).toBe('grok')
+			expect(cursorAlias).toBe(false)
+		})
+
+		it('unit register stores grok and marks the cursor alias for --harness cursor when grok resolves', () => {
+			const { rec, cursorAlias } = registerSelf(
+				{ ...ctx({ TMUX: 't', TMUX_PANE: '%1' }), grokResolves: true },
+				{ handle: 'a', harness: 'cursor' },
+			)
+			expect(rec.harness).toBe('grok')
+			expect(cursorAlias).toBe(true)
 		})
 	})
 
@@ -783,6 +907,47 @@ describe('spec:cyberlegion/identity', () => {
 			expect(changed).toEqual([])
 			expect(listAgents(store)).toHaveLength(1)
 			expect(loadAgent(store, rec.id)?.status).toBe('exited')
+		})
+
+		it('reconcile adopts a herdr pane running grok as grok when the grok executable resolves', () => {
+			const exec = herdrListExec([{ pane_id: 'w3:p9', agent: 'grok', cwd: '/work/x' }])
+			const changed = reconcile({ store, env: herdrEnv, exec, now: () => FRESH, grokResolves: true }, { adopt: true })
+			expect(changed).toHaveLength(1)
+			expect(changed[0]?.harness).toBe('grok')
+		})
+
+		it('reconcile does not adopt a herdr pane running grok when the grok executable does not resolve', () => {
+			const exec = herdrListExec([{ pane_id: 'w3:p9', agent: 'grok', cwd: '/work/x' }])
+			const changed = reconcile({ store, env: herdrEnv, exec, now: () => FRESH, grokResolves: false }, { adopt: true })
+			expect(changed).toEqual([])
+		})
+
+		it('reconcile adopts a herdr pane running cursor-agent as grok and says cursor is deprecated when the grok executable resolves', () => {
+			const exec = herdrListExec([{ pane_id: 'w3:p9', agent: 'cursor-agent', cwd: '/work/x' }])
+			let deprecated = false
+			const changed = reconcile(
+				{ store, env: herdrEnv, exec, now: () => FRESH, grokResolves: true },
+				{
+					adopt: true,
+					onDeprecatedCursor: () => {
+						deprecated = true
+					},
+				},
+			)
+			expect(changed[0]?.harness).toBe('grok')
+			expect(deprecated).toBe(true)
+		})
+
+		it('reconcile adopts a herdr pane running agent as grok when the grok executable resolves', () => {
+			const exec = herdrListExec([{ pane_id: 'w3:p9', agent: 'agent', cwd: '/work/x' }])
+			const [rec] = reconcile({ store, env: herdrEnv, exec, now: () => FRESH, grokResolves: true }, { adopt: true })
+			expect(rec?.harness).toBe('grok')
+		})
+
+		it('reconcile adopts a herdr pane running agent as cursor when the grok executable does not resolve', () => {
+			const exec = herdrListExec([{ pane_id: 'w3:p9', agent: 'agent', cwd: '/work/x' }])
+			const [rec] = reconcile({ store, env: herdrEnv, exec, now: () => FRESH, grokResolves: false }, { adopt: true })
+			expect(rec?.harness).toBe('cursor')
 		})
 
 		it('prune never adopts', () => {

@@ -35,7 +35,7 @@ export interface MessageOrigin {
 	branch?: string
 }
 
-export type Harness = 'claude' | 'cursor' | 'codex'
+export type Harness = 'claude' | 'cursor' | 'codex' | 'grok'
 /** The statuses this version writes. `spawning` is retired: spawn registers a peer `active`
  * outright, since nothing flips it any more (the SessionStart hook injects no brief and mutates no
  * status — see `mail/surface`). `stopped` is a unit whose runtime was ended on purpose (`unit stop`):

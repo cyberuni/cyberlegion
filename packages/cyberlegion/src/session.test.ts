@@ -1377,6 +1377,7 @@ describe('resetCommandFor — the per-harness reset map', () => {
 		['codex', '/clear'],
 		['copilot', '/clear'],
 		['cursor', '/new-chat'],
+		['grok', '/new'],
 	])('resolves %s to %s', (harness, command) => {
 		expect(resetCommandFor(harness)).toBe(command)
 	})
@@ -1387,8 +1388,8 @@ describe('resetCommandFor — the per-harness reset map', () => {
 	})
 
 	it('throws naming the reset map for a truly unmapped harness', async () => {
-		expect(() => resetCommandFor('grok')).toThrow(/grok/)
-		expect(() => resetCommandFor('grok')).toThrow(/reset map/)
+		expect(() => resetCommandFor('mercury')).toThrow(/mercury/)
+		expect(() => resetCommandFor('mercury')).toThrow(/reset map/)
 	})
 })
 
@@ -1486,8 +1487,8 @@ describe('clear fails loud on a harness whose reset would not truly empty the co
 
 describe('clear errors on an unmapped harness rather than guessing a command', () => {
 	it('throws naming the reset map and sends nothing to its pane', async () => {
-		registerUnit({ id: 'grok1', harness: 'grok' as Harness })
-		await expect(clearUnit(ctx(), 'grok1')).rejects.toThrow(/reset map/)
+		registerUnit({ id: 'merc1', harness: 'mercury' as Harness })
+		await expect(clearUnit(ctx(), 'merc1')).rejects.toThrow(/reset map/)
 		expect(sent).toHaveLength(0)
 	})
 })

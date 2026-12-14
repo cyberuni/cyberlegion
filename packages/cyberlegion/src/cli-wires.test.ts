@@ -25,9 +25,13 @@ vi.mock('./session.ts', async () => ({
 	readUnit: (...a: unknown[]) => readUnit(...a),
 }))
 const fillConversations = vi.fn()
+/** In-process CLI inherits this machine's PATH; the frozen cursor-effort scenarios Given grok is
+ * absent. Tests that need the installed machine opt in. */
+const grokOnPath = vi.fn(() => false)
 vi.mock('./identity.ts', async () => ({
 	...(await vi.importActual<typeof import('./identity.ts')>('./identity.ts')),
 	fillConversations: (...a: unknown[]) => fillConversations(...a),
+	grokExecutableResolves: () => grokOnPath(),
 }))
 const listCursorModels = vi.fn((): string[] => [])
 vi.mock('./cursor-models.ts', () => ({ listCursorModels: () => listCursorModels() }))
@@ -39,6 +43,7 @@ vi.mock('./decommission.ts', async () => ({
 let space: string
 beforeEach(() => {
 	vi.clearAllMocks()
+	grokOnPath.mockReturnValue(false)
 	space = join(mkdtempSync(join(tmpdir(), 'cl-wires-')), 'hub')
 	spawnAndWake.mockResolvedValue({ agent: { id: 'p1', handle: 'p1' }, pane: '%9', launch: 'claude', rung: true })
 	decommission.mockReturnValue({ id: 'p1', worktreeRemoved: false, paneTornDown: false })
@@ -334,7 +339,12 @@ describe('spec:cyberlegion/unit/lifecycle', () => {
 		expect(warned).toMatch(/cursor/)
 		expect(warned).toMatch(/"high"/)
 		expect(warned).toMatch(/model/)
+		expect(warned).not.toMatch(/deprecated/)
 		expect(printed(log)).toContain('effort: high (not applied)')
+	}
+
+	function warned(err: ReturnType<typeof captureStdout>): string {
+		return err.mock.calls.map((c) => String(c[0])).join('\n')
 	}
 
 	it('--effort on a cursor spawn with no model launches at the harness default and says the effort was not applied', async () => {
@@ -373,7 +383,88 @@ describe('spec:cyberlegion/unit/lifecycle', () => {
 		expect(warned).toMatch(/cursor/)
 		expect(warned).toMatch(/"high"/)
 		expect(warned).toContain('gpt-5-high')
+		expect(warned).not.toMatch(/deprecated/)
 		expect(printed(log)).toContain('effort: high (not applied)')
+	})
+
+	it('--effort on a grok spawn with no model is a flag on the grok command', async () => {
+		grokOnPath.mockReturnValue(true)
+		const log = captureStdout()
+		const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+		await cli(['unit', 'spawn', '--harness', 'grok', '--effort', 'high', '--task', 't'])
+		expect(launched()).toMatch(/^grok /)
+		expect(launched()).toContain(`--effort 'high'`)
+		expect(launched()).not.toContain('--model')
+		expect(printed(log)).toContain('effort: high')
+		expect(warned(err)).not.toMatch(/not applied/)
+		expect(warned(err)).not.toMatch(/deprecated/)
+	})
+
+	it('--effort on a cursor spawn with no model launches grok with that effort when the grok executable resolves', async () => {
+		grokOnPath.mockReturnValue(true)
+		const log = captureStdout()
+		const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+		await cli(['unit', 'spawn', '--harness', 'cursor', '--effort', 'high', '--task', 't'])
+		expect(launched()).toMatch(/^grok /)
+		expect(launched()).toContain(`--effort 'high'`)
+		expect(printed(log)).toContain('effort: high')
+		expect(warned(err)).toMatch(/cursor is deprecated/)
+		expect(warned(err)).not.toMatch(/not applied/)
+	})
+
+	it('--model and --effort on a grok spawn are flags on the grok command', async () => {
+		grokOnPath.mockReturnValue(true)
+		const log = captureStdout()
+		const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+		await cli(['unit', 'spawn', '--harness', 'grok', '--model', 'gpt-5', '--effort', 'high', '--task', 't'])
+		expect(launched()).toMatch(/^grok /)
+		expect(launched()).toContain(`--model 'gpt-5'`)
+		expect(launched()).toContain(`--effort 'high'`)
+		expect(printed(log)).toContain('model: gpt-5')
+		expect(printed(log)).toContain('effort: high')
+		expect(warned(err)).not.toMatch(/deprecated/)
+	})
+
+	it('--model and --effort on a cursor spawn launch grok with those flags when the grok executable resolves', async () => {
+		grokOnPath.mockReturnValue(true)
+		const log = captureStdout()
+		const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+		await cli(['unit', 'spawn', '--harness', 'cursor', '--model', 'gpt-5', '--effort', 'high', '--task', 't'])
+		expect(launched()).toMatch(/^grok /)
+		expect(launched()).toContain(`--model 'gpt-5'`)
+		expect(launched()).toContain(`--effort 'high'`)
+		expect(printed(log)).toContain('model: gpt-5')
+		expect(printed(log)).toContain('effort: high')
+		expect(warned(err)).toMatch(/cursor is deprecated/)
+	})
+
+	it('unit spawn --harness cursor launches cursor-agent and does not say cursor is deprecated when the grok executable does not resolve', async () => {
+		const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+		await cli(['unit', 'spawn', '--harness', 'cursor', '--task', 't'])
+		const input = spawnAndWake.mock.calls[0]?.[1] as { harness?: string; command?: string }
+		expect(input.harness).toBe('cursor')
+		expect((input.command ?? 'cursor-agent').startsWith('cursor-agent')).toBe(true)
+		expect(warned(err)).not.toMatch(/deprecated/)
+	})
+
+	it('unit spawn --harness grok launches grok when the grok executable resolves', async () => {
+		grokOnPath.mockReturnValue(true)
+		const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+		await cli(['unit', 'spawn', '--harness', 'grok', '--task', 't'])
+		const input = spawnAndWake.mock.calls[0]?.[1] as { harness?: string; command?: string }
+		expect(input.harness).toBe('grok')
+		expect((input.command ?? 'grok').startsWith('grok')).toBe(true)
+		expect(warned(err)).not.toMatch(/deprecated/)
+	})
+
+	it('unit spawn --harness cursor launches grok and says cursor is deprecated when the grok executable resolves', async () => {
+		grokOnPath.mockReturnValue(true)
+		const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+		await cli(['unit', 'spawn', '--harness', 'cursor', '--task', 't'])
+		const input = spawnAndWake.mock.calls[0]?.[1] as { harness?: string; command?: string }
+		expect(input.harness).toBe('grok')
+		expect((input.command ?? 'grok').startsWith('grok')).toBe(true)
+		expect(warned(err)).toMatch(/cursor is deprecated/)
 	})
 })
 

@@ -117,10 +117,26 @@ describe("spec:cyberlegion/unit/registry — a standing owner's home", () => {
 	})
 
 	it('a home with an unrecognized harness is refused', () => {
-		expect(() => registerHome('keeper', { home: folder('keeper-desk'), harness: 'grok' })).toThrow(
-			/claude \| cursor \| codex/,
-		)
+		expect(() =>
+			resolveHomeFlags(
+				realExec,
+				{ standing: true, handle: 'keeper', home: folder('keeper-desk'), harness: 'grok' },
+				false,
+			),
+		).toThrow(/claude \| cursor \| codex/)
 		expect(keeper()).toBeUndefined()
+	})
+
+	it('a home with --harness grok records grok when the grok executable resolves', () => {
+		const desk = folder('keeper-desk')
+		const home = resolveHomeFlags(realExec, { standing: true, handle: 'keeper', home: desk, harness: 'grok' }, true)
+		expect(home).toEqual({ dir: desk, harness: 'grok' })
+	})
+
+	it('a home with --harness cursor records grok when the grok executable resolves', () => {
+		const desk = folder('keeper-desk')
+		const home = resolveHomeFlags(realExec, { standing: true, handle: 'keeper', home: desk, harness: 'cursor' }, true)
+		expect(home).toEqual({ dir: desk, harness: 'grok' })
 	})
 
 	it('a home whose agent definition does not resolve from the folder is refused', () => {

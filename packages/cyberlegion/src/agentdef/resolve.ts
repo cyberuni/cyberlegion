@@ -6,9 +6,9 @@
 
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
-import type { Harness } from '../identity.ts'
+import { allowedHarnessNames, type Harness } from '../identity.ts'
 import { projectRoot } from '../paths.ts'
-import { LAUNCH_MAP } from '../session.ts'
+import { visibleLaunchMap } from '../session.ts'
 
 export interface AgentDef {
 	name: string
@@ -94,24 +94,25 @@ function toBool(v: string | undefined): boolean | undefined {
 	return undefined
 }
 
-/** The known harnesses are exactly those with a launch binary — one home for the set. */
-const HARNESSES = Object.keys(LAUNCH_MAP) as Harness[]
-
 /** A `harness` tag outside the known set has no launch binary, so a typo fails here, loudly, rather
- * than surfacing later as an unlaunchable command. */
-function toHarness(value: string | undefined, path: string): Harness | undefined {
-	if (value === undefined || (HARNESSES as string[]).includes(value)) return value as Harness | undefined
-	throw new Error(`agent def "${path}" has unknown harness "${value}" — expected one of ${HARNESSES.join(', ')}`)
+ * than surfacing later as an unlaunchable command. grok is in the set only when its executable
+ * resolves. */
+function toHarness(value: string | undefined, path: string, grokResolves: boolean): Harness | undefined {
+	const harnesses = Object.keys(visibleLaunchMap(grokResolves))
+	if (value === undefined || harnesses.includes(value)) return value as Harness | undefined
+	throw new Error(
+		`agent def "${path}" has unknown harness "${value}" — expected one of ${allowedHarnessNames(grokResolves, ', ')}`,
+	)
 }
 
-function toAgentDef(path: string, text: string, fallbackName: string): AgentDef {
+function toAgentDef(path: string, text: string, fallbackName: string, grokResolves = false): AgentDef {
 	const { fm, instructions } = parseAgentDefFile(text)
 	return {
 		name: fm.name ?? fallbackName,
 		description: fm.description,
 		model: fm.model,
 		effort: fm.effort,
-		harness: toHarness(fm.harness, path),
+		harness: toHarness(fm.harness, path, grokResolves),
 		warm: toBool(fm.warm),
 		interactive: toBool(fm.interactive),
 		instructions,
@@ -127,6 +128,9 @@ export interface ResolveAgentDefInput {
 	/** Extra dirs to search (each dir is checked for `<name>.md`), ahead of the project convention. */
 	searchRoots?: string[]
 	cwd?: string
+	/** When true, a `harness: grok` tag is valid. Default false so tests and callers that do not
+	 * probe PATH keep the pre-grok accepted set. */
+	grokResolves?: boolean
 }
 
 /** The project's own `.agents/agents/` dir — the convention `agent list`/name-search scans. */
@@ -140,14 +144,19 @@ export function resolveAgentDef(input: ResolveAgentDefInput): AgentDef {
 	if (input.file) {
 		const path = resolve(input.file)
 		if (!existsSync(path)) throw new Error(`agent def file "${input.file}" does not exist`)
-		return toAgentDef(path, readFileSync(path, 'utf8'), basename(path).replace(/\.md$/, ''))
+		return toAgentDef(
+			path,
+			readFileSync(path, 'utf8'),
+			basename(path).replace(/\.md$/, ''),
+			input.grokResolves === true,
+		)
 	}
 	if (!input.name) throw new Error('resolveAgentDef needs a --agent <name> or --agent-file <path>')
 	const roots = [...(input.searchRoots ?? []), projectAgentsDir(input.cwd)]
 	for (const root of roots) {
 		const candidate = join(root, `${input.name}.md`)
 		if (existsSync(candidate)) {
-			return toAgentDef(candidate, readFileSync(candidate, 'utf8'), input.name)
+			return toAgentDef(candidate, readFileSync(candidate, 'utf8'), input.name, input.grokResolves === true)
 		}
 	}
 	throw new Error(`no agent definition named "${input.name}" found under .agents/agents/`)
@@ -156,10 +165,13 @@ export function resolveAgentDef(input: ResolveAgentDefInput): AgentDef {
 /** List every resolvable agent def under `.agents/agents/` (+ any extra search roots). Definitive
  * empty array when the dir is absent or empty — never throws for "none found" here (unlike a
  * named resolve, listing is inherently zero-or-more). */
-export function listAgentDefs(input: { cwd?: string; searchRoots?: string[] } = {}): AgentDef[] {
+export function listAgentDefs(
+	input: { cwd?: string; searchRoots?: string[]; grokResolves?: boolean } = {},
+): AgentDef[] {
 	const roots = [...(input.searchRoots ?? []), projectAgentsDir(input.cwd)]
 	const seen = new Set<string>()
 	const defs: AgentDef[] = []
+	const grokResolves = input.grokResolves === true
 	for (const root of roots) {
 		if (!existsSync(root)) continue
 		for (const file of readdirSync(root)) {
@@ -167,7 +179,7 @@ export function listAgentDefs(input: { cwd?: string; searchRoots?: string[] } = 
 			const path = join(root, file)
 			if (seen.has(path)) continue
 			seen.add(path)
-			defs.push(toAgentDef(path, readFileSync(path, 'utf8'), file.replace(/\.md$/, '')))
+			defs.push(toAgentDef(path, readFileSync(path, 'utf8'), file.replace(/\.md$/, ''), grokResolves))
 		}
 	}
 	return defs

@@ -163,4 +163,21 @@ describe('spec:cyberlegion/agent', () => {
 		writeDef('typo', '---\nharness: claud\n---\nbody\n')
 		expect(() => resolveAgentDef({ name: 'typo', cwd })).toThrow(/"claud".*claude, cursor, codex/)
 	})
+
+	it('an unknown harness tag names grok among the valid harnesses when the grok executable resolves', () => {
+		writeDef('typo', '---\nharness: claud\n---\nbody\n')
+		expect(() => resolveAgentDef({ name: 'typo', cwd, grokResolves: true })).toThrow(
+			/"claud".*claude, cursor, grok, codex/,
+		)
+	})
+
+	it('a grok harness tag resolves when the grok executable resolves', () => {
+		writeDef('g', '---\nharness: grok\n---\nbody\n')
+		expect(resolveAgentDef({ name: 'g', cwd, grokResolves: true }).harness).toBe('grok')
+	})
+
+	it('a grok harness tag is rejected when the grok executable does not resolve', () => {
+		writeDef('g', '---\nharness: grok\n---\nbody\n')
+		expect(() => resolveAgentDef({ name: 'g', cwd, grokResolves: false })).toThrow(/"grok".*claude, cursor, codex/)
+	})
 })

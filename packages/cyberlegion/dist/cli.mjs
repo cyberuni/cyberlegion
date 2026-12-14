@@ -10299,6 +10299,35 @@ function resolvePrimaryRoot(exec) {
 function assertDistinctFromPrimary(worktreeRoot, primaryRoot) {
 	if (resolve(worktreeRoot) === resolve(primaryRoot)) throw new WorktreeGitError("refusing to run in the primary checkout — spawn a worktree distinct from the primary checkout");
 }
+// src/mux-env.ts
+/**
+* Transitional env-normalization seam (mux.feature: "a pane carrying only the legacy fast-path vars
+* is still honored"). cyber-mux's own fast-path reads `$CYBER_MUX`/`$CYBER_MUX_PANE` — its
+* `currentPane` hardcodes those names (no `envPrefix` override), and `probeMultiplexer`'s `envPrefix`
+* option renames the WHOLE pair together, so neither can be steered to fall back onto a
+* differently-named legacy pair. Every call into cyber-mux that reads the fast-path
+* (`probeMultiplexer`, `currentPane`, `callerPane`, `resolveMuxAdapter`) must be handed this seam's
+* output instead of the raw env.
+*
+* When `$CYBER_MUX`/`$CYBER_MUX_PANE` are both absent and either legacy `$CYBERLEGION_MUX`/
+* `$CYBERLEGION_MUX_PANE` var is present, copies the legacy pair onto the current names. Never
+* overwrites an already-set current var — the current pair always wins outright the moment either
+* half of it is set, exactly matching the frozen precedence chain (mux.feature: "the current
+* fast-path vars win over the legacy pair when both are set").
+*
+* Transitional — deleted once no pre-migration pane (one that only ever exported the legacy pair) is
+* still alive.
+*/
+function normalizeMuxEnv(env) {
+	const hasCurrent = env.CYBER_MUX !== void 0 || env.CYBER_MUX_PANE !== void 0;
+	const hasLegacy = env.CYBERLEGION_MUX !== void 0 || env.CYBERLEGION_MUX_PANE !== void 0;
+	if (hasCurrent || !hasLegacy) return env;
+	return {
+		...env,
+		CYBER_MUX: env.CYBERLEGION_MUX,
+		CYBER_MUX_PANE: env.CYBERLEGION_MUX_PANE
+	};
+}
 // src/paths.ts
 /** The tracked marker file that makes a hub root initialized (see ensureMarker). */
 const MARKER_FILE = "config.json";
@@ -10394,35 +10423,6 @@ const paths = {
 /** tmux pane ids look like "%3"; make them filesystem-safe. */
 function sanitizePane(pane) {
 	return pane.replace(/[^A-Za-z0-9_-]/g, "_");
-}
-// src/mux-env.ts
-/**
-* Transitional env-normalization seam (mux.feature: "a pane carrying only the legacy fast-path vars
-* is still honored"). cyber-mux's own fast-path reads `$CYBER_MUX`/`$CYBER_MUX_PANE` — its
-* `currentPane` hardcodes those names (no `envPrefix` override), and `probeMultiplexer`'s `envPrefix`
-* option renames the WHOLE pair together, so neither can be steered to fall back onto a
-* differently-named legacy pair. Every call into cyber-mux that reads the fast-path
-* (`probeMultiplexer`, `currentPane`, `callerPane`, `resolveMuxAdapter`) must be handed this seam's
-* output instead of the raw env.
-*
-* When `$CYBER_MUX`/`$CYBER_MUX_PANE` are both absent and either legacy `$CYBERLEGION_MUX`/
-* `$CYBERLEGION_MUX_PANE` var is present, copies the legacy pair onto the current names. Never
-* overwrites an already-set current var — the current pair always wins outright the moment either
-* half of it is set, exactly matching the frozen precedence chain (mux.feature: "the current
-* fast-path vars win over the legacy pair when both are set").
-*
-* Transitional — deleted once no pre-migration pane (one that only ever exported the legacy pair) is
-* still alive.
-*/
-function normalizeMuxEnv(env) {
-	const hasCurrent = env.CYBER_MUX !== void 0 || env.CYBER_MUX_PANE !== void 0;
-	const hasLegacy = env.CYBERLEGION_MUX !== void 0 || env.CYBERLEGION_MUX_PANE !== void 0;
-	if (hasCurrent || !hasLegacy) return env;
-	return {
-		...env,
-		CYBER_MUX: env.CYBERLEGION_MUX,
-		CYBER_MUX_PANE: env.CYBERLEGION_MUX_PANE
-	};
 }
 // src/identity.ts
 const realExec = nodeExec$1;
@@ -10661,6 +10661,41 @@ function followMove(ctx, rec, id) {
 	saveAgent(ctx.store, rec);
 	ctx.store.putPaneIndex(id, rec.id);
 }
+/** Whether the `grok` executable resolves on PATH — the switch that makes grok a harness and
+* cursor its deprecated alias. An injected `exec` is the git/mux seam, not PATH: tests set
+* `grokResolves`, and the CLI (no injected exec) probes with `which`. */
+function grokExecutableResolves(ctx) {
+	if (ctx.grokResolves !== void 0) return ctx.grokResolves;
+	if (ctx.exec) return false;
+	return Boolean(realExec("which", ["grok"])?.trim());
+}
+/** The harness names this machine accepts, in the order error messages name them. */
+function allowedHarnessNames(grok, sep = " | ") {
+	return grok ? `claude${sep}cursor${sep}grok${sep}codex` : `claude${sep}cursor${sep}codex`;
+}
+/** Map an explicit harness name: grok is unrecognized until its executable resolves, and cursor
+* becomes the grok alias when it does. */
+function resolveHarnessName(name, grok) {
+	if (name === "claude" || name === "codex") return {
+		harness: name,
+		cursorAlias: false
+	};
+	if (name === "grok") {
+		if (!grok) throw new Error(`unknown --harness "${name}" (expected ${allowedHarnessNames(false)})`);
+		return {
+			harness: "grok",
+			cursorAlias: false
+		};
+	}
+	if (name === "cursor") return grok ? {
+		harness: "grok",
+		cursorAlias: true
+	} : {
+		harness: "cursor",
+		cursorAlias: false
+	};
+	throw new Error(`unknown --harness "${name}" (expected ${allowedHarnessNames(grok)})`);
+}
 const nowIso = (ctx) => new Date(ctx.now?.() ?? Date.now()).toISOString();
 function randomId() {
 	return randomBytes(8).toString("hex");
@@ -10674,29 +10709,84 @@ function saveAgent(store, rec) {
 function listAgents(store) {
 	return store.listAgents();
 }
-/** Detect the harness: explicit wins, then env probes, then the tmux pane command. */
-function detectHarness(explicit, ctx) {
-	if (explicit) {
-		if (explicit === "claude" || explicit === "cursor" || explicit === "codex") return explicit;
-		throw new Error(`unknown --harness "${explicit}" (expected claude | cursor | codex)`);
-	}
+/** Detect the harness: explicit wins, then env probes, then the tmux pane command. Writes nothing;
+* the returned `cursorAlias` is for the caller to speak. */
+function detectHarnessResult(explicit, ctx) {
+	const grok = grokExecutableResolves(ctx);
+	if (explicit) return resolveHarnessName(explicit, grok);
 	const env = ctx.env ?? process.env;
-	if (env.CLAUDECODE || env.CLAUDE_CODE_ENTRYPOINT) return "claude";
-	if (Object.keys(env).some((k) => k.startsWith("CURSOR"))) return "cursor";
-	if (Object.keys(env).some((k) => k.startsWith("CODEX"))) return "codex";
+	if (env.CLAUDECODE || env.CLAUDE_CODE_ENTRYPOINT) return {
+		harness: "claude",
+		cursorAlias: false
+	};
+	if (grok && Object.keys(env).some((k) => k.startsWith("GROK"))) return {
+		harness: "grok",
+		cursorAlias: false
+	};
+	if (Object.keys(env).some((k) => k.startsWith("CURSOR"))) return grok ? {
+		harness: "grok",
+		cursorAlias: true
+	} : {
+		harness: "cursor",
+		cursorAlias: false
+	};
+	if (Object.keys(env).some((k) => k.startsWith("CODEX"))) return {
+		harness: "codex",
+		cursorAlias: false
+	};
 	const pane = env.TMUX_PANE;
-	if (pane) {
-		const cmd = (ctx.exec ?? realExec)("tmux", [
-			"display-message",
-			"-p",
-			"-t",
-			pane,
-			"#{pane_current_command}"
-		]);
-		if (cmd?.includes("cursor")) return "cursor";
-		if (cmd?.includes("codex")) return "codex";
-		if (cmd?.includes("claude")) return "claude";
-	}
+	if (pane) return fromPaneCommand((ctx.exec ?? realExec)("tmux", [
+		"display-message",
+		"-p",
+		"-t",
+		pane,
+		"#{pane_current_command}"
+	]), grok);
+}
+/** Detect the harness to store — the alias flag is on `detectHarnessResult`. */
+function detectHarness(explicit, ctx) {
+	return detectHarnessResult(explicit, ctx)?.harness;
+}
+function paneCommandName(cmd) {
+	return cmd.trim().split(/[\s/\\]/).filter(Boolean).pop() ?? "";
+}
+/** Map a pane's running command (or a herdr `agent` string) the same way detection does. */
+function fromPaneCommand(cmd, grok) {
+	if (!cmd) return void 0;
+	const name = paneCommandName(cmd);
+	if (name === "cursor-agent" || name.includes("cursor-agent")) return grok ? {
+		harness: "grok",
+		cursorAlias: true
+	} : {
+		harness: "cursor",
+		cursorAlias: false
+	};
+	if (name === "grok") return grok ? {
+		harness: "grok",
+		cursorAlias: false
+	} : void 0;
+	if (name === "agent") return grok ? {
+		harness: "grok",
+		cursorAlias: false
+	} : {
+		harness: "cursor",
+		cursorAlias: false
+	};
+	if (name.includes("cursor")) return grok ? {
+		harness: "grok",
+		cursorAlias: true
+	} : {
+		harness: "cursor",
+		cursorAlias: false
+	};
+	if (name.includes("codex")) return {
+		harness: "codex",
+		cursorAlias: false
+	};
+	if (name.includes("claude")) return {
+		harness: "claude",
+		cursorAlias: false
+	};
 }
 /**
 * Recover the calling agent's own id, mux-agnostically. Inside any multiplexer pane (tmux or herdr)
@@ -10801,8 +10891,9 @@ function register(ctx, input) {
 function registerSelf(ctx, input) {
 	ctx.store.ensureMarker();
 	const env = ctx.env ?? process.env;
-	const harness = detectHarness(input.harness, ctx);
-	if (!harness) throw new Error("could not detect harness — pass --harness claude|cursor|codex");
+	const detected = detectHarnessResult(input.harness, ctx);
+	if (!detected) throw new Error(`could not detect harness — pass --harness ${allowedHarnessNames(grokExecutableResolves(ctx), "|")}`);
+	const { harness, cursorAlias } = detected;
 	const self = resolveSelf(ctx);
 	const existingId = self.id;
 	const existing = existingId ? loadAgent(ctx.store, existingId) : void 0;
@@ -10831,7 +10922,8 @@ function registerSelf(ctx, input) {
 	if (cur) ctx.store.putPaneIndex(cur.pane, id);
 	return {
 		rec,
-		minted: !existingId
+		minted: !existingId,
+		cursorAlias
 	};
 }
 /** Build the record's pane locator. `window` is tmux-only; `server` and `session` name where the
@@ -11263,13 +11355,10 @@ const PANE_ADAPTERS = {
 	tmux: tmuxMuxAdapter,
 	herdr: herdrMuxAdapter
 };
-/** Map a backend-reported agent string to a known harness — substring-matched like the tmux
-* pane-command probe in `detectHarness`; anything else is unclassifiable. */
-function harnessFromAgent(agent) {
-	if (!agent) return void 0;
-	if (agent.includes("cursor")) return "cursor";
-	if (agent.includes("codex")) return "codex";
-	if (agent.includes("claude")) return "claude";
+/** Map a backend-reported agent string to a known harness — the same pane-command rules as
+* `detectHarness`; anything else is unclassifiable. */
+function harnessFromAgent(agent, grok) {
+	return fromPaneCommand(agent, grok);
 }
 /**
 * Adopt half of reconcile-against-mux: mint a record for each live pane with a detectable harness
@@ -11283,13 +11372,17 @@ function harnessFromAgent(agent) {
 function adopt(ctx, panes) {
 	const agents = listAgents(ctx.store);
 	const adopted = [];
+	let cursorAlias = false;
+	const grok = grokExecutableResolves(ctx);
 	for (const pane of panes) {
 		if (pane.mux !== "tmux" && pane.mux !== "herdr") continue;
-		const harness = harnessFromAgent(pane.harness);
-		if (!harness) continue;
+		const detected = harnessFromAgent(pane.harness, grok);
+		if (!detected) continue;
+		const { harness } = detected;
 		const boundId = ctx.store.resolvePaneId(pane.id);
 		if (boundId && loadAgent(ctx.store, boundId)) continue;
 		if (agents.some((a) => a.pane?.mux === pane.mux && a.pane.id === pane.id)) continue;
+		cursorAlias ||= detected.cursorAlias;
 		const id = randomId();
 		const ts = nowIso(ctx);
 		const rec = {
@@ -11309,7 +11402,10 @@ function adopt(ctx, panes) {
 		ctx.store.putPaneIndex(pane.id, id);
 		adopted.push(rec);
 	}
-	return adopted;
+	return {
+		recs: adopted,
+		cursorAlias
+	};
 }
 /**
 * Cull dead records against the current mux's live pane set (the mux the caller is actually inside,
@@ -11338,7 +11434,11 @@ function reconcile(ctx, opts) {
 			changed.push(rec);
 		}
 	}
-	if (opts?.adopt) changed.push(...adopt(ctx, panes));
+	if (opts?.adopt) {
+		const { recs, cursorAlias } = adopt(ctx, panes);
+		changed.push(...recs);
+		if (cursorAlias) opts.onDeprecatedCursor?.();
+	}
 	return changed;
 }
 /**
@@ -11957,8 +12057,10 @@ const TRUST_PROMPTS = {
 const collapse = (s) => s.replace(/\s+/g, " ");
 /** Whether `screen` shows `harness`'s folder-trust prompt. */
 function showsTrustPrompt(harness, screen) {
+	const shape = TRUST_PROMPTS[harness];
+	if (!shape) return false;
 	const flat = collapse(screen);
-	return TRUST_PROMPTS[harness].markers.some((set) => set.every((phrase) => flat.includes(collapse(phrase))));
+	return shape.markers.some((set) => set.every((phrase) => flat.includes(collapse(phrase))));
 }
 /**
 * Watch a freshly-opened pane until its harness either shows its folder-trust prompt or settles on a
@@ -12010,8 +12112,10 @@ async function answerTrustPrompt(adapter, exec, target, input, opts = {}) {
 		state: "needs-human",
 		message: `${where}. unit spawn does not trust a folder it did not create, so a person must answer that prompt. The unit is registered and its brief written; once the prompt is answered, nudge the unit to its brief.`
 	};
+	const shape = TRUST_PROMPTS[input.harness];
+	if (!shape) return { state: "unsettled" };
 	await sleep(keyDelayMs);
-	for (const move of TRUST_PROMPTS[input.harness].accept) {
+	for (const move of shape.accept) {
 		let done = move.until ? move.until.test(read()) : false;
 		for (let attempt = 0; !done && attempt < attempts; attempt++) {
 			if (move.keys) adapter.sendKeys(exec, target, move.keys);
@@ -12225,8 +12329,15 @@ const LEASE_IGNORE = [WORKTREE_MARKER];
 const LAUNCH_MAP = {
 	claude: "claude",
 	cursor: "cursor-agent",
-	codex: "codex"
+	codex: "codex",
+	grok: "grok"
 };
+/** The launch map a new spawn may name: grok is in it only when the grok executable resolves. */
+function visibleLaunchMap(grokResolves) {
+	if (grokResolves) return LAUNCH_MAP;
+	const { grok: _grok, ...rest } = LAUNCH_MAP;
+	return rest;
+}
 /**
 * Per-harness fresh-context ("reset") command `clear` injects into a warm peer's pane to return
 * its conversation to a cold context without tearing the pane/session down — keyed on genuine
@@ -12236,7 +12347,8 @@ const RESET_MAP = {
 	claude: "/clear",
 	codex: "/clear",
 	copilot: "/clear",
-	cursor: "/new-chat"
+	cursor: "/new-chat",
+	grok: "/new"
 };
 /**
 * Harnesses whose apparent "clear" command does NOT truly empty the model context — e.g. gemini's
@@ -12333,13 +12445,14 @@ async function spawn(ctx, input) {
 	const sessionAdapter = selectSessionAdapter(env, exec);
 	const normalizedEnv = normalizeMuxEnv(env);
 	const harness = input.harness;
-	if (!harness || !(harness in LAUNCH_MAP)) throw new Error(`spawn needs a --harness in the launch map (${Object.keys(LAUNCH_MAP).join(" | ")})`);
+	const launchMap = visibleLaunchMap(grokExecutableResolves(ctx));
+	if (!harness || !(harness in launchMap)) throw new Error(`spawn needs a --harness in the launch map (${Object.keys(launchMap).join(" | ")})`);
 	const brief = resolveBrief(input);
 	if (brief == null) throw new Error("spawn needs a brief — pass --task <text>, --task - (stdin), or --brief-file <path>");
 	if (input.cwd && (input.branch || input.worktreePath || input.repo || input.base)) throw new Error("--cwd cannot combine with the worktree-creating flags --branch/--worktree-path/--repo/--base");
 	const id = randomId();
 	const primaryRoot$1 = input.cwd !== void 0 && input.cwdOwnRepo === true ? primaryRootOf$1(exec, input.cwd) : input.repo ? await primaryRootOfRepo(exec, input.repo) : await primaryRoot({ exec: asyncExec(exec) });
-	const launch = input.command ?? LAUNCH_MAP[harness];
+	const launch = input.command ?? launchMap[harness];
 	const launchLine = () => composeLaunchLine(ctx, sessionAdapter.name, id, launch);
 	const from = callerPane(sessionAdapter, normalizedEnv);
 	let cwd;
@@ -12826,22 +12939,22 @@ function toBool(v) {
 	if (v === "true") return true;
 	if (v === "false") return false;
 }
-/** The known harnesses are exactly those with a launch binary — one home for the set. */
-const HARNESSES = Object.keys(LAUNCH_MAP);
 /** A `harness` tag outside the known set has no launch binary, so a typo fails here, loudly, rather
-* than surfacing later as an unlaunchable command. */
-function toHarness(value, path) {
-	if (value === void 0 || HARNESSES.includes(value)) return value;
-	throw new Error(`agent def "${path}" has unknown harness "${value}" — expected one of ${HARNESSES.join(", ")}`);
+* than surfacing later as an unlaunchable command. grok is in the set only when its executable
+* resolves. */
+function toHarness(value, path, grokResolves) {
+	const harnesses = Object.keys(visibleLaunchMap(grokResolves));
+	if (value === void 0 || harnesses.includes(value)) return value;
+	throw new Error(`agent def "${path}" has unknown harness "${value}" — expected one of ${allowedHarnessNames(grokResolves, ", ")}`);
 }
-function toAgentDef(path, text, fallbackName) {
+function toAgentDef(path, text, fallbackName, grokResolves = false) {
 	const { fm, instructions } = parseAgentDefFile(text);
 	return {
 		name: fm.name ?? fallbackName,
 		description: fm.description,
 		model: fm.model,
 		effort: fm.effort,
-		harness: toHarness(fm.harness, path),
+		harness: toHarness(fm.harness, path, grokResolves),
 		warm: toBool(fm.warm),
 		interactive: toBool(fm.interactive),
 		instructions,
@@ -12858,13 +12971,13 @@ function resolveAgentDef(input) {
 	if (input.file) {
 		const path = resolve(input.file);
 		if (!existsSync(path)) throw new Error(`agent def file "${input.file}" does not exist`);
-		return toAgentDef(path, readFileSync(path, "utf8"), basename(path).replace(/\.md$/, ""));
+		return toAgentDef(path, readFileSync(path, "utf8"), basename(path).replace(/\.md$/, ""), input.grokResolves === true);
 	}
 	if (!input.name) throw new Error("resolveAgentDef needs a --agent <name> or --agent-file <path>");
 	const roots = [...input.searchRoots ?? [], projectAgentsDir(input.cwd)];
 	for (const root of roots) {
 		const candidate = join(root, `${input.name}.md`);
-		if (existsSync(candidate)) return toAgentDef(candidate, readFileSync(candidate, "utf8"), input.name);
+		if (existsSync(candidate)) return toAgentDef(candidate, readFileSync(candidate, "utf8"), input.name, input.grokResolves === true);
 	}
 	throw new Error(`no agent definition named "${input.name}" found under .agents/agents/`);
 }
@@ -12875,6 +12988,7 @@ function listAgentDefs(input = {}) {
 	const roots = [...input.searchRoots ?? [], projectAgentsDir(input.cwd)];
 	const seen = /* @__PURE__ */ new Set();
 	const defs = [];
+	const grokResolves = input.grokResolves === true;
 	for (const root of roots) {
 		if (!existsSync(root)) continue;
 		for (const file of readdirSync(root)) {
@@ -12882,7 +12996,7 @@ function listAgentDefs(input = {}) {
 			const path = join(root, file);
 			if (seen.has(path)) continue;
 			seen.add(path);
-			defs.push(toAgentDef(path, readFileSync(path, "utf8"), file.replace(/\.md$/, "")));
+			defs.push(toAgentDef(path, readFileSync(path, "utf8"), file.replace(/\.md$/, ""), grokResolves));
 		}
 	}
 	return defs;
@@ -12941,18 +13055,20 @@ function tomlBasicString(value) {
 	return JSON.stringify(value).replace(/\x7f/g, "\\u007f");
 }
 /** The instruction arguments for one harness. Only claude has an append-to-system-prompt flag;
-* codex takes a `developer_instructions` config override, added on top of its own base
-* instructions. Cursor has no channel at all — its instructions go to the brief instead. */
+* grok takes `--rules`; codex takes a `developer_instructions` config override, added on top of
+* its own base instructions. Cursor has no channel at all — its instructions go to the brief instead. */
 function instructionArgs(harness, instructions) {
 	if (!instructions || harness === "cursor") return [];
 	if (harness === "claude") return ["--append-system-prompt", shellQuote(instructions)];
+	if (harness === "grok") return ["--rules", shellQuote(instructions)];
 	return ["-c", shellQuote(`developer_instructions=${tomlBasicString(instructions)}`)];
 }
 /** Build the harness launch invocation for a def — explicit `model`/`effort`/`harness` win over the
 * def's own tags, which win over the harness default. The def's effort and instructions each go
 * through the harness's own control (see `cursorModel`, `modelAndEffortArgs`, `instructionArgs`). */
 function realizeLaunch(def, opts = {}) {
-	const harness = opts.harness ?? def.harness ?? DEFAULT_HARNESS;
+	const requested = opts.harness ?? def.harness ?? DEFAULT_HARNESS;
+	const harness = opts.grokResolves && requested === "cursor" ? "grok" : requested;
 	const effort = opts.effort ?? def.effort;
 	const asked = opts.model ?? def.model;
 	const cursor = harness === "cursor" ? cursorModel(asked, effort, opts.listCursorModels) : void 0;
@@ -12984,26 +13100,43 @@ function realizeLaunch(def, opts = {}) {
 * exercising the join between them.
 */
 function resolveSpawnLaunch(input) {
+	const grokResolves = input.grokResolves === true;
+	const resolvedHarness = input.harness === void 0 ? void 0 : grokResolves && input.harness === "cursor" ? "grok" : input.harness;
+	const cursorAlias = grokResolves && input.harness === "cursor";
 	const overrides = {
-		harness: input.harness,
+		harness: resolvedHarness,
 		model: input.model,
 		effort: input.effort,
-		listCursorModels: input.listCursorModels
+		listCursorModels: input.listCursorModels,
+		grokResolves
 	};
 	if (!input.agent && !input.agentFile) {
-		if (!input.harness || !input.model && !input.effort) return { harness: input.harness };
-		return realizeLaunch({
-			name: input.harness,
-			instructions: "",
-			path: ""
-		}, overrides);
+		if (!resolvedHarness) return { harness: void 0 };
+		if (!input.model && !input.effort && resolvedHarness === input.harness) return {
+			harness: resolvedHarness,
+			...cursorAlias ? { cursorAlias } : {}
+		};
+		return {
+			...realizeLaunch({
+				name: resolvedHarness,
+				instructions: "",
+				path: ""
+			}, overrides),
+			...cursorAlias ? { cursorAlias } : {}
+		};
 	}
-	return realizeLaunch(resolveAgentDef({
+	const def = resolveAgentDef({
 		name: input.agent,
 		file: input.agentFile,
 		...input.cwd ? { cwd: input.cwd } : {},
-		...input.searchRoots ? { searchRoots: input.searchRoots } : {}
-	}), overrides);
+		...input.searchRoots ? { searchRoots: input.searchRoots } : {},
+		grokResolves
+	});
+	const alias = cursorAlias || grokResolves && def.harness === "cursor" && input.harness === void 0;
+	return {
+		...realizeLaunch(def, overrides),
+		...alias ? { cursorAlias: true } : {}
+	};
 }
 // src/cli-input.ts
 /**
@@ -13016,14 +13149,15 @@ function resolveSpawnLaunch(input) {
 *
 * Throws when no harness can be resolved, so the CLI's own `fail()` still renders it.
 */
-function spawnCommandInput(opts, listCursorModels) {
-	const { harness, command, model, effort, effortNotApplied, briefInstructions } = resolveSpawnLaunch({
+function spawnCommandInput(opts, listCursorModels, grokResolves = false) {
+	const { harness, command, model, effort, effortNotApplied, briefInstructions, cursorAlias } = resolveSpawnLaunch({
 		agent: opts.agent,
 		agentFile: opts.agentFile,
 		harness: opts.harness,
 		model: opts.model,
 		effort: opts.effort,
-		listCursorModels
+		listCursorModels,
+		grokResolves
 	});
 	if (!harness) throw new Error("unit spawn needs --harness, or --agent/--agent-file resolving one");
 	return {
@@ -13046,7 +13180,8 @@ function spawnCommandInput(opts, listCursorModels) {
 			model,
 			effort,
 			effortNotApplied
-		}
+		},
+		cursorAlias: cursorAlias === true
 	};
 }
 /** What `unit read` prints: the raw scrape, or the JSON envelope under `--format json`. */
@@ -13336,6 +13471,12 @@ const VENDORS = {
 		shape: "cursor",
 		events: { SessionStart: "SessionStart" },
 		pluginHook: true
+	},
+	grok: {
+		file: ".grok/hooks.json",
+		shape: "cursor",
+		events: { SessionStart: "SessionStart" },
+		pluginHook: true
 	}
 };
 const RETIRED_EVENTS = ["PostToolUse"];
@@ -13357,7 +13498,7 @@ function writeJson$1(file, data) {
 */
 function install(harness, projectDir = process.cwd(), pin) {
 	const spec = VENDORS[harness];
-	if (!spec) throw new Error(`unknown harness "${harness}" (expected claude | cursor | codex)`);
+	if (!spec) throw new Error(`unknown harness "${harness}" (expected claude | cursor | grok | codex)`);
 	if (pin !== void 0) validatePin(pin);
 	const file = join(projectDir, spec.file);
 	const settings = readJson(file);
@@ -13394,6 +13535,24 @@ function install(harness, projectDir = process.cwd(), pin) {
 		});
 	}
 	if (changed) writeJson$1(file, settings);
+	if (harness === "grok") {
+		const cursorSpec = VENDORS.cursor;
+		const cursorFile = join(projectDir, cursorSpec.file);
+		const cursorSettings = readJson(cursorFile);
+		let cursorChanged = false;
+		for (const [canonical, vendorEvent] of Object.entries(cursorSpec.events)) {
+			if (!removeCursor(cursorSettings, vendorEvent, canonical)) continue;
+			cursorChanged = true;
+			results.push({
+				harness,
+				event: canonical,
+				vendorEvent,
+				file: cursorFile,
+				status: "removed project hook"
+			});
+		}
+		if (cursorChanged) writeJson$1(cursorFile, cursorSettings);
+	}
 	return results;
 }
 function upsertClaude(settings, event, command) {
@@ -13847,7 +14006,8 @@ async function spawnPresence(ctx, owner, options = {}) {
 		const launched = resolveSpawnLaunch({
 			agent: home.agent,
 			harness: home.harness,
-			cwd: home.dir
+			cwd: home.dir,
+			grokResolves: grokExecutableResolves(ctx)
 		});
 		const res = await spawn(ctx, {
 			harness: launched.harness,
@@ -14409,7 +14569,7 @@ async function startService(ctx, projectRef, name, input) {
 * `--harness` is a home flag only on a standing registration; a plain `unit register` takes it for
 * the session itself.
 */
-function resolveHomeFlags(exec, flags) {
+function resolveHomeFlags(exec, flags, grokResolves) {
 	if ((flags.home !== void 0 || flags.clearHome === true || flags.agent !== void 0) && !(flags.standing && flags.handle)) throw new Error("a home belongs only to a named standing owner — pass --standing --handle <name>");
 	if (!flags.standing) return void 0;
 	if (flags.home !== void 0 && flags.clearHome) throw new Error("--home and --clear-home contradict — pass one");
@@ -14421,8 +14581,15 @@ function resolveHomeFlags(exec, flags) {
 	if (flags.agent === void 0 === (flags.harness === void 0)) throw new Error("a home needs exactly one of --agent or --harness");
 	let launch;
 	if (flags.harness !== void 0) {
-		if (!(flags.harness in LAUNCH_MAP)) throw new Error(`unrecognized --harness "${flags.harness}" (${Object.keys(LAUNCH_MAP).join(" | ")})`);
-		launch = { harness: flags.harness };
+		const grok = grokExecutableResolves({
+			exec,
+			grokResolves
+		});
+		try {
+			launch = { harness: resolveHarnessName(flags.harness, grok).harness };
+		} catch {
+			throw new Error(`unrecognized --harness "${flags.harness}" (${allowedHarnessNames(grok)})`);
+		}
 	} else {
 		const agent = flags.agent;
 		try {
@@ -15290,6 +15457,7 @@ function runStanding(ctx, opts, home) {
 		handle: opts.handle,
 		home
 	});
+	if (opts.harness === "cursor" && rec.home && "harness" in rec.home && rec.home.harness === "grok") nextStep("cursor is deprecated");
 	if (liveClaim) console.error(`a live session already claims handle "${opts.handle}"`);
 	emit(formatOf(opts), {
 		toon: toonObject({
@@ -15303,11 +15471,11 @@ function runStanding(ctx, opts, home) {
 		json: rec
 	});
 }
-syncsUnits(withGlobals(unit.command("register"))).description("register or refresh this session identity (or --standing: a session-independent owner inbox)").option("--handle <name>", "human handle for this agent").option("--harness <h>", "claude | cursor | codex (else auto-detected)").option("--standing", "mint a standing, session-independent owner inbox (bare, with no --handle: list them)").option("--home <dir>", "with --standing: the existing folder a presence is spawned in when mail arrives and none is live").option("--agent <name>", "with --home: launch that agent definition, resolved from the home").option("--clear-home", "with --standing: drop the owner's home").action((opts) => {
+syncsUnits(withGlobals(unit.command("register"))).description("register or refresh this session identity (or --standing: a session-independent owner inbox)").option("--handle <name>", "human handle for this agent").option("--harness <h>", "claude | cursor | grok | codex (else auto-detected; grok when the grok executable resolves)").option("--standing", "mint a standing, session-independent owner inbox (bare, with no --handle: list them)").option("--home <dir>", "with --standing: the existing folder a presence is spawned in when mail arrives and none is live").option("--agent <name>", "with --home: launch that agent definition, resolved from the home").option("--clear-home", "with --standing: drop the owner's home").action((opts) => {
 	const ctx = ctxOf(opts);
 	let home;
 	try {
-		home = resolveHomeFlags(ctx.exec ?? realExec, opts);
+		home = resolveHomeFlags(ctx.exec ?? realExec, opts, grokExecutableResolves(ctx));
 	} catch (err) {
 		fail(err instanceof Error ? err.message : String(err));
 	}
@@ -15315,7 +15483,7 @@ syncsUnits(withGlobals(unit.command("register"))).description("register or refre
 		runStanding(ctx, opts, home);
 		return;
 	}
-	const { rec, minted } = registerSelf(ctx, {
+	const { rec, minted, cursorAlias } = registerSelf(ctx, {
 		handle: opts.handle,
 		harness: opts.harness
 	});
@@ -15328,6 +15496,7 @@ syncsUnits(withGlobals(unit.command("register"))).description("register or refre
 		}),
 		json: rec
 	});
+	if (cursorAlias) nextStep("cursor is deprecated");
 	if (minted && rec.pane) nextStep(`minted new unit ${rec.id} — no unit is registered for this pane or conversation`);
 });
 withGlobals(unit.command("claim")).description("bind the caller's unit as a standing owner's presence; --show reads it, --clear unbinds").argument("<handle>", "standing owner handle").option("--clear", "unbind the presence (a no-op when nothing is bound)").option("--show", "print the bound presence instead of claiming").action((handle, opts) => {
@@ -15399,7 +15568,10 @@ function runWho(opts) {
 		fail(err instanceof Error ? err.message : String(err));
 	}
 	touch(ctx);
-	if (opts.reconcile) reconcile(ctx, { adopt: true });
+	if (opts.reconcile) reconcile(ctx, {
+		adopt: true,
+		onDeprecatedCursor: () => nextStep("cursor is deprecated")
+	});
 	fillConversations(ctx);
 	const agents = listAgents(ctx.store).filter((a) => (opts.all || a.status !== "exited") && here(a));
 	emit(formatOf(opts), {
@@ -15476,7 +15648,7 @@ function warnEffortNotApplied(spawnInput) {
 }
 /** The launch options `unit spawn` and `service start` share. */
 function withSpawnOptions(cmd) {
-	return withGlobals(cmd).option("--harness <h>", "claude | cursor | codex (required unless --agent/--agent-file resolves one)").option("--agent <name>", "resolve an agent def (.agents/agents/<name>.md) for harness/model/effort/instructions").option("--agent-file <path>", "read an exact agent def file instead of resolving by name").option("--model <name>", "model for this launch only (flag > agent def > harness default)").option("--effort <level>", "effort for this launch only (flag > agent def > harness default)").option("--task <text>", "brief text, or - for stdin").option("--brief-file <path>", "read the brief from a file").option("--handle <name>", "handle for the new peer").option("--branch <name>", "branch for the new worktree (default cyberlegion/unit-<id>)").option("--worktree-path <path>", "where to check out the new worktree").option("-C, --repo <path>", "create the worktree from the git repository containing <path>, not the current directory's").option("--base <ref>", "start the new worktree's branch from <ref> (default: fetch origin and use its default branch, else local HEAD)").option("--cwd <path>", "spawn the session in an existing directory; create no worktree (mutually exclusive with --branch/--worktree-path/--repo/--base)").addOption(new Option("--at <placement>", "where to open the new session (default: new-worktree → workspace, --cwd → tab)").choices([
+	return withGlobals(cmd).option("--harness <h>", "claude | cursor | grok | codex (required unless --agent/--agent-file resolves one)").option("--agent <name>", "resolve an agent def (.agents/agents/<name>.md) for harness/model/effort/instructions").option("--agent-file <path>", "read an exact agent def file instead of resolving by name").option("--model <name>", "model for this launch only (flag > agent def > harness default)").option("--effort <level>", "effort for this launch only (flag > agent def > harness default)").option("--task <text>", "brief text, or - for stdin").option("--brief-file <path>", "read the brief from a file").option("--handle <name>", "handle for the new peer").option("--branch <name>", "branch for the new worktree (default cyberlegion/unit-<id>)").option("--worktree-path <path>", "where to check out the new worktree").option("-C, --repo <path>", "create the worktree from the git repository containing <path>, not the current directory's").option("--base <ref>", "start the new worktree's branch from <ref> (default: fetch origin and use its default branch, else local HEAD)").option("--cwd <path>", "spawn the session in an existing directory; create no worktree (mutually exclusive with --branch/--worktree-path/--repo/--base)").addOption(new Option("--at <placement>", "where to open the new session (default: new-worktree → workspace, --cwd → tab)").choices([
 		"pane:right",
 		"pane:down",
 		"tab",
@@ -15508,10 +15680,11 @@ function defineSpawn(cmd) {
 		touch(ctx);
 		let spawnInput;
 		try {
-			spawnInput = spawnCommandInput(opts, listCursorModels);
+			spawnInput = spawnCommandInput(opts, listCursorModels, grokExecutableResolves(ctx));
 		} catch (err) {
 			fail(err instanceof Error ? err.message : String(err));
 		}
+		if (spawnInput.cursorAlias) nextStep("cursor is deprecated");
 		warnEffortNotApplied(spawnInput);
 		const res = await spawnAndWake(ctx, spawnInput.input, { noWake: spawnInput.noWake });
 		if (res.warning) console.error(`first-turn doorbell not confirmed (peer still spawned; nudge it manually): ${res.warning}`);
@@ -15891,7 +16064,7 @@ syncsUnits(withSpawnOptions(service.command("start"))).description("resolve the 
 	touch(ctx);
 	let spawnInput;
 	try {
-		spawnInput = spawnCommandInput(opts, listCursorModels);
+		spawnInput = spawnCommandInput(opts, listCursorModels, grokExecutableResolves(ctx));
 	} catch (err) {
 		fail(err instanceof Error ? err.message : String(err));
 	}
@@ -16182,7 +16355,10 @@ function agentDefFields(d) {
 	};
 }
 withGlobals(agent.command("list")).description("list resolvable agent definitions under .agents/agents/").option("--dir <path>", "project dir to search from", process.cwd()).action((opts) => {
-	const defs = listAgentDefs({ cwd: opts.dir });
+	const defs = listAgentDefs({
+		cwd: opts.dir,
+		grokResolves: grokExecutableResolves(ctxOf(opts))
+	});
 	emit(formatOf(opts), {
 		toon: toonList("defs", defs, [
 			{
@@ -16338,13 +16514,14 @@ withGlobals(program.command("admin").description("hub-state maintenance").comman
 		json: res
 	});
 });
-withGlobals(program.command("init")).description("resolve this session harness, set up the Legion surfacing hook, and advise owner binding").option("--agent <h>", "claude | cursor | codex (else auto-detected)").option("--dir <path>", "project dir to write config into", process.cwd()).option("--pin <version>", "version the npx fallback of the cursor hook fetches (e.g. the bundled plugin version)").option("--allow-cli", "add the cyberlegion rules to Claude Code's user permissions.allow (claude only)").option("--allow-force-close", "add the user-approved `unit close --force` rule to Claude Code's user autoMode.allow (claude only)").option("--mark-mail-local", "add a note that `mail send` is local messaging to Claude Code's user autoMode.environment (claude only)").action((opts) => {
+withGlobals(program.command("init")).description("resolve this session harness, set up the Legion surfacing hook, and advise owner binding").option("--agent <h>", "claude | cursor | grok | codex (else auto-detected; grok when the grok executable resolves)").option("--dir <path>", "project dir to write config into", process.cwd()).option("--pin <version>", "version the npx fallback of the cursor hook fetches (e.g. the bundled plugin version)").option("--allow-cli", "add the cyberlegion rules to Claude Code's user permissions.allow (claude only)").option("--allow-force-close", "add the user-approved `unit close --force` rule to Claude Code's user autoMode.allow (claude only)").option("--mark-mail-local", "add a note that `mail send` is local messaging to Claude Code's user autoMode.environment (claude only)").action((opts) => {
 	const ctx = ctxOf(opts);
 	let harness;
 	try {
-		const detected = detectHarness(opts.agent, ctx);
+		const detected = detectHarnessResult(opts.agent, ctx);
 		if (!detected) fail("could not detect harness — pass --agent claude|cursor|codex");
-		harness = detected;
+		if (detected.cursorAlias) nextStep("cursor is deprecated");
+		harness = detected.harness;
 	} catch (err) {
 		fail(err instanceof Error ? err.message : String(err));
 	}

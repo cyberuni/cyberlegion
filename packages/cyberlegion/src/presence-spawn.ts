@@ -1,7 +1,14 @@
 import type { NudgeOptions } from 'cyber-mux'
 import { resolveSpawnLaunch } from './agentdef/realize.ts'
 import type { TrustOptions } from './console/trust.ts'
-import { type AgentRecord, type IdContext, loadAgent, presenceOf, saveAgent } from './identity.ts'
+import {
+	type AgentRecord,
+	grokExecutableResolves,
+	type IdContext,
+	loadAgent,
+	presenceOf,
+	saveAgent,
+} from './identity.ts'
 import { type FirstTurn, ringSpawnFirstTurn, settleSpawnTrust, spawn } from './session.ts'
 
 /** The brief a presence spawned into a standing owner's home starts from: whom it stands in for, and
@@ -56,7 +63,12 @@ export async function spawnPresence(
 		if (!current) throw new Error(`standing owner "${owner.handle}" is gone`)
 		const live = presenceOf(ctx.store, current)
 		if (live) return { existing: live }
-		const launched = resolveSpawnLaunch({ agent: home.agent, harness: home.harness, cwd: home.dir })
+		const launched = resolveSpawnLaunch({
+			agent: home.agent,
+			harness: home.harness,
+			cwd: home.dir,
+			grokResolves: grokExecutableResolves(ctx),
+		})
 		const res = await spawn(ctx, {
 			harness: launched.harness,
 			command: launched.command,

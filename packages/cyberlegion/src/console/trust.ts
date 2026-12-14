@@ -30,7 +30,7 @@ interface TrustPromptShape {
  * Enter. Codex highlights its first option on `1` and confirms on Enter. cursor-agent takes `a`
  * directly.
  */
-const TRUST_PROMPTS: Record<Harness, TrustPromptShape> = {
+const TRUST_PROMPTS: Partial<Record<Harness, TrustPromptShape>> = {
 	claude: {
 		markers: [['Quick safety check', 'Yes, I trust this folder']],
 		accept: [{ keys: ['Down'], until: /❯\s*Yes, I trust this folder/ }, { keys: ['Enter'] }],
@@ -52,8 +52,10 @@ const collapse = (s: string): string => s.replace(/\s+/g, ' ')
 
 /** Whether `screen` shows `harness`'s folder-trust prompt. */
 export function showsTrustPrompt(harness: Harness, screen: string): boolean {
+	const shape = TRUST_PROMPTS[harness]
+	if (!shape) return false
 	const flat = collapse(screen)
-	return TRUST_PROMPTS[harness].markers.some((set) => set.every((phrase) => flat.includes(collapse(phrase))))
+	return shape.markers.some((set) => set.every((phrase) => flat.includes(collapse(phrase))))
 }
 
 export interface TrustInput {
@@ -161,8 +163,11 @@ export async function answerTrustPrompt(
 		}
 	}
 
+	const shape = TRUST_PROMPTS[input.harness]
+	if (!shape) return { state: 'unsettled' }
+
 	await sleep(keyDelayMs)
-	for (const move of TRUST_PROMPTS[input.harness].accept) {
+	for (const move of shape.accept) {
 		let done = move.until ? move.until.test(read()) : false
 		for (let attempt = 0; !done && attempt < attempts; attempt++) {
 			if (move.keys) adapter.sendKeys(exec, target, move.keys)

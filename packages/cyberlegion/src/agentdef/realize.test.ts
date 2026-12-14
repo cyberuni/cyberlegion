@@ -38,6 +38,31 @@ describe('realizeLaunch', () => {
 		expect(realizeLaunch(def({ model: 'opus', harness: 'codex' })).command).toContain('codex ')
 	})
 
+	it('realizeLaunch maps grok and the cursor alias to the grok binary when the grok executable resolves', () => {
+		expect(realizeLaunch(def({ harness: 'grok', instructions: '' }), { grokResolves: true }).command).toMatch(/^grok/)
+		expect(realizeLaunch(def({ harness: 'cursor', instructions: '' }), { grokResolves: true }).command).toMatch(/^grok/)
+	})
+
+	it('a grok effort is an effort flag and does not consult the cursor model lister', () => {
+		let called = 0
+		const res = realizeLaunch(def({ harness: 'grok', model: 'gpt-5', effort: 'high', instructions: '' }), {
+			grokResolves: true,
+			listCursorModels: () => {
+				called++
+				return []
+			},
+		})
+		expect(res.command).toContain("--model 'gpt-5'")
+		expect(res.command).toContain("--effort 'high'")
+		expect(called).toBe(0)
+	})
+
+	it("a grok def's instructions are rules and never reach the brief", () => {
+		const res = realizeLaunch(def({ harness: 'grok', instructions: 'Reply only in haiku.' }), { grokResolves: true })
+		expect(res.command).toContain("--rules 'Reply only in haiku.'")
+		expect(res.briefInstructions).toBeUndefined()
+	})
+
 	it('defaults to claude when neither the def nor an override sets a harness', () => {
 		expect(realizeLaunch(def()).harness).toBe('claude')
 	})
@@ -251,5 +276,37 @@ describe('spec:cyberlegion/unit/lifecycle resolveSpawnLaunch', () => {
 
 	it('passes a bare --harness straight through when no def is named', () => {
 		expect(resolveSpawnLaunch({ harness: 'cursor' })).toEqual({ harness: 'cursor' })
+	})
+
+	it('--effort on a grok spawn with no model is a flag on the grok command', () => {
+		const res = resolveSpawnLaunch({ harness: 'grok', effort: 'high', grokResolves: true })
+		expect(res.command).toMatch(/^grok /)
+		expect(res.command).toContain("--effort 'high'")
+		expect(res.command).not.toContain('--model')
+	})
+
+	it('--effort on a cursor spawn with no model launches grok with that effort when the grok executable resolves', () => {
+		const res = resolveSpawnLaunch({ harness: 'cursor', effort: 'high', grokResolves: true })
+		expect(res.harness).toBe('grok')
+		expect(res.command).toMatch(/^grok /)
+		expect(res.command).toContain("--effort 'high'")
+		expect(res.cursorAlias).toBe(true)
+	})
+
+	it('a grok --agent spawn passes the def instructions as rules', () => {
+		const file = defFile('name: agronomist\nharness: grok', 'log every soil reading in metric')
+		const res = resolveSpawnLaunch({ agentFile: file, grokResolves: true })
+		expect(res.command).toMatch(/^grok /)
+		expect(res.command).toContain("--rules 'log every soil reading in metric'")
+		expect(res.briefInstructions).toBeUndefined()
+	})
+
+	it('a cursor --agent spawn passes instructions as rules on grok when the grok executable resolves', () => {
+		const file = defFile('name: agronomist\nharness: cursor', 'log every soil reading in metric')
+		const res = resolveSpawnLaunch({ agentFile: file, grokResolves: true })
+		expect(res.command).toMatch(/^grok /)
+		expect(res.command).toContain("--rules 'log every soil reading in metric'")
+		expect(res.briefInstructions).toBeUndefined()
+		expect(res.cursorAlias).toBe(true)
 	})
 })
