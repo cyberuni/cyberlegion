@@ -12293,7 +12293,7 @@ function adopt(ctx, panes) {
 	const grok = grokExecutableResolves(ctx);
 	for (const pane of panes) {
 		if (pane.mux !== "tmux" && pane.mux !== "herdr") continue;
-		const detected = harnessFromAgent(pane.harness, grok);
+		const detected = harnessFromAgent(pane.harnessAlias ?? pane.harness, grok);
 		if (!detected) continue;
 		const { harness } = detected;
 		const boundId = ctx.store.resolvePaneId(pane.id);

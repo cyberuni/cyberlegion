@@ -1066,7 +1066,10 @@ function adopt(ctx: IdContext, panes: LivePane[]): { recs: AgentRecord[]; cursor
 		// of those two at runtime — narrowed explicitly since cyber-mux's LivePane.mux also spans
 		// wezterm/zellij and AgentRecord.pane.mux must never widen to carry them (mux.feature).
 		if (pane.mux !== 'tmux' && pane.mux !== 'herdr') continue
-		const detected = harnessFromAgent(pane.harness, grok)
+		// cyber-mux reports a renamed harness under its current name and keeps the name the backend
+		// detected in `harnessAlias` (a herdr `cursor` pane lists as `grok` when grok is installed).
+		// Classify what was detected, so the cursor alias and its deprecation notice still apply.
+		const detected = harnessFromAgent(pane.harnessAlias ?? pane.harness, grok)
 		if (!detected) continue
 		const { harness } = detected
 		const boundId = ctx.store.resolvePaneId(pane.id)
