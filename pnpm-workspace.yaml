@@ -37,3 +37,5 @@ minimumReleaseAgeExclude:
   - 'universal-plugin@0.24.2'
   # min-release-age: lift cyber-agentkit@2.27.0 until 2026-12-15T03:00:00Z
   - 'cyber-agentkit@2.27.0'
+  # min-release-age: exempt cyber-mux@0.13.0 until 2026-12-15T04:00:00Z
+  - 'cyber-mux@0.13.0'

@@ -972,6 +972,23 @@ describe('spec:cyberlegion/identity', () => {
 			expect(deprecated).toBe(true)
 		})
 
+		it('reconcile adopts a herdr pane herdr names cursor as grok and says cursor is deprecated when grok is installed', () => {
+			// herdr names a cursor-agent pane `cursor`; with the grok CLI on PATH, cyber-mux lists it as
+			// harness `grok` with `harnessAlias: 'cursor'`. The alias is what was detected, so it still
+			// carries the deprecation notice.
+			const bin = mkdtempSync(join(tmpdir(), 'cl-grok-bin-'))
+			writeFileSync(join(bin, 'grok'), '#!/bin/sh\n', { mode: 0o755 })
+			vi.stubEnv('PATH', bin)
+			try {
+				const { changed, deprecated } = adoptPane('cursor', true)
+				expect(changed).toHaveLength(1)
+				expect(changed[0]).toMatchObject(minted('grok'))
+				expect(deprecated).toBe(true)
+			} finally {
+				vi.unstubAllEnvs()
+			}
+		})
+
 		it('reconcile adopts a herdr pane running cursor-agent as cursor when the grok executable does not resolve', () => {
 			const exec = herdrListExec([{ pane_id: 'w3:p9', agent: 'cursor-agent', cwd: '/work/x' }])
 			let deprecated = false
