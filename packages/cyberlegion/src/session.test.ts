@@ -430,25 +430,6 @@ describe('spec:cyberlegion/unit/lifecycle', () => {
 		expect(launch).not.toContain(INSTRUCTIONS)
 	})
 
-	it("a grok --agent spawn passes the def's instructions as rules and leaves the brief as the task", async () => {
-		const dir = mkdtempSync(join(tmpdir(), 'cl-brief-def-'))
-		const file = join(dir, 'writer.md')
-		writeFileSync(file, `---\nname: writer\nharness: grok\n---\n\n${INSTRUCTIONS}\n`)
-		const err = vi.spyOn(console, 'error').mockImplementation(() => {})
-		try {
-			const { input, cursorAlias } = spawnCommandInput({ agentFile: file, task: TASK }, undefined, true)
-			const res = await spawn({ ...ctx(), grokResolves: true }, { ...input, at: 'pane:right' })
-			expect(res.launch).toMatch(/^grok /)
-			expect(res.launch).toContain('--rules')
-			expect(res.launch).toContain(INSTRUCTIONS)
-			expect(store.readBrief(res.agent.id)).toBe(TASK)
-			expect(cursorAlias).toBe(false)
-			expect(err.mock.calls.map((c) => String(c[0])).join('\n')).not.toMatch(/deprecated/)
-		} finally {
-			err.mockRestore()
-		}
-	})
-
 	it("a claude --agent spawn's brief file holds the task alone", async () => {
 		expect((await spawnDef('claude')).brief).toBe(TASK)
 	})
@@ -514,12 +495,13 @@ describe("spawn records the launch command on the peer's record", () => {
 })
 
 describe('spawn errors', () => {
-	it('errors on an unmapped harness without launching', async () => {
+	it('an unmapped --harness errors without opening a worktree or session', async () => {
 		await expect(spawn(ctx(), { harness: 'grok', task: 't' })).rejects.toThrow(/launch map/)
 		// ...and it errors BEFORE anything is opened — no worktree created, no session launched, and
 		// no half-registered record left behind for `who`/`prune` to trip over
 		expect(worktreeAddCalls).toEqual([])
 		expect(sent).toEqual([])
+		expect(allCalls.filter((c) => ['split-window', 'new-window'].includes(tmuxVerb(c.slice(1))))).toEqual([])
 		expect(store.listAgents()).toEqual([])
 	})
 	it('errors when no brief source is supplied, creating and registering nothing', async () => {
@@ -1481,13 +1463,15 @@ describe('clear does not wait on a doorbell the harness put back in the peer pan
 	})
 })
 
+// Scenario Outline: clear resolves each harness's own fresh-context command from a per-harness map —
+// one leaf under the Outline's title, one run per Examples row.
 describe('clear resolves each harness own fresh-context command from the per-harness map', () => {
 	it.each([
 		['claude', '/clear'],
 		['codex', '/clear'],
-		['copilot', '/clear'],
 		['cursor', '/new-chat'],
-	])('sends "%s" for harness %s', async (harness, command) => {
+		['grok', '/new'],
+	])("clear resolves each harness's own fresh-context command from a per-harness map", async (harness, command) => {
 		registerUnit({ id: `h-${harness}`, harness: harness as Harness })
 		const res = await clearUnit(ctx(), `h-${harness}`)
 		expect(res.command).toBe(command)

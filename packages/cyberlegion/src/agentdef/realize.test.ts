@@ -33,9 +33,13 @@ describe('realizeLaunch', () => {
 		expect(res.command).toBe(`claude --model 'sonnet' --append-system-prompt 'Look for correctness bugs first.'`)
 	})
 
-	it('maps cursor and codex to their own launch binaries', () => {
-		expect(realizeLaunch(def({ model: 'opus', harness: 'cursor', instructions: '' })).command).toContain('cursor-agent')
-		expect(realizeLaunch(def({ model: 'opus', harness: 'codex' })).command).toContain('codex ')
+	it.each([
+		['claude', 'claude'],
+		['cursor', 'cursor-agent'],
+		['codex', 'codex'],
+	] as const)('realizeLaunch maps a harness tag to its own launch binary', (harness, binary) => {
+		const { command } = realizeLaunch(def({ harness, instructions: '' }), { grokResolves: false })
+		expect(command.split(' ')[0]).toBe(binary)
 	})
 
 	it('realizeLaunch maps grok and the cursor alias to the grok binary when the grok executable resolves', () => {
@@ -52,9 +56,12 @@ describe('realizeLaunch', () => {
 				return []
 			},
 		})
+		expect(res.command).toMatch(/^grok /)
 		expect(res.command).toContain("--model 'gpt-5'")
 		expect(res.command).toContain("--effort 'high'")
 		expect(called).toBe(0)
+		expect(res.model).toBe('gpt-5')
+		expect(res.effort).toBe('high')
 	})
 
 	it("a cursor def's effort is a grok effort flag when the grok executable resolves", () => {
@@ -104,6 +111,7 @@ describe('realizeLaunch', () => {
 
 	it("a grok def's instructions are rules and never reach the brief", () => {
 		const res = realizeLaunch(def({ harness: 'grok', instructions: 'Reply only in haiku.' }), { grokResolves: true })
+		expect(res.command).toMatch(/^grok /)
 		expect(res.command).toContain("--rules 'Reply only in haiku.'")
 		expect(res.briefInstructions).toBeUndefined()
 	})
@@ -338,7 +346,7 @@ describe('spec:cyberlegion/unit/lifecycle resolveSpawnLaunch', () => {
 		expect(res.cursorAlias).toBe(true)
 	})
 
-	it('a grok --agent spawn passes the def instructions as rules', () => {
+	it('resolveSpawnLaunch gives a grok --agent def a rules command and no brief instructions', () => {
 		const file = defFile('name: agronomist\nharness: grok', 'log every soil reading in metric')
 		const res = resolveSpawnLaunch({ agentFile: file, grokResolves: true })
 		expect(res.command).toMatch(/^grok /)
@@ -346,7 +354,7 @@ describe('spec:cyberlegion/unit/lifecycle resolveSpawnLaunch', () => {
 		expect(res.briefInstructions).toBeUndefined()
 	})
 
-	it('a cursor --agent spawn passes instructions as rules on grok when the grok executable resolves', () => {
+	it('resolveSpawnLaunch gives a cursor --agent def on grok a rules command and no brief instructions', () => {
 		const file = defFile('name: agronomist\nharness: cursor', 'log every soil reading in metric')
 		const res = resolveSpawnLaunch({ agentFile: file, grokResolves: true })
 		expect(res.command).toMatch(/^grok /)

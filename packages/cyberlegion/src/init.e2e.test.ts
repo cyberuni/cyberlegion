@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -365,5 +365,87 @@ describe('spec:cyberlegion/init — grok replaces the cursor harness', () => {
 		expect(res.stdout).toContain('provided by plugin')
 		expect(res.stdout).toContain('harness grok')
 		expect(res.stderr).toMatch(/cursor is deprecated/)
+	})
+})
+
+// spec: init/init.feature — the cursor hook scenarios whose Given is that the grok executable does not
+// resolve on PATH (`baseEnv` strips it unless a test opts in). Each drives the real `init --agent cursor`.
+describe('spec:cyberlegion/init — the cursor hook when the grok executable does not resolve', () => {
+	const hookOf = (dir: string): string => readCfg(dir, '.cursor/hooks.json').hooks.sessionStart[0].command
+	const pinned = (pin: string) => PATH_FIRST.replace('npx -y cyberlegion', `npx -y cyberlegion@${pin}`)
+	const writeHooks = (dir: string, sessionStart: unknown[]) => {
+		mkdirSync(join(dir, '.cursor'), { recursive: true })
+		writeFileSync(join(dir, '.cursor/hooks.json'), JSON.stringify({ version: 1, hooks: { sessionStart } }))
+	}
+
+	it('a failing PATH run of the cursor hook does not also run the npx fallback', () => {
+		const dir = freshProjectDir()
+		legion(['init', '--agent', 'cursor', '--dir', dir])
+		const bin = mkdtempSync(join(tmpdir(), 'cl-e2e-bin-'))
+		const marker = join(bin, 'npx-ran')
+		for (const [name, body] of [
+			['cyberlegion', 'exit 3'],
+			['npx', `touch '${marker}'`],
+		]) {
+			writeFileSync(join(bin, name as string), `#!/bin/sh\n${body}\n`)
+			chmodSync(join(bin, name as string), 0o755)
+		}
+		const res = spawnSync('/bin/sh', ['-c', hookOf(dir)], { env: { PATH: `${bin}:/usr/bin:/bin` } })
+		expect(res.status).toBe(3)
+		expect(existsSync(marker)).toBe(false)
+	})
+
+	it('init registers no PostToolUse hook for cursor, which has no such event', () => {
+		const dir = freshProjectDir()
+		legion(['init', '--agent', 'cursor', '--dir', dir])
+		expect(readCfg(dir, '.cursor/hooks.json').hooks.PostToolUse).toBeUndefined()
+	})
+
+	it('init --pin pins only the npx fallback of the cursor hook', () => {
+		const dir = freshProjectDir()
+		legion(['init', '--agent', 'cursor', '--pin', '0.2.0', '--dir', dir])
+		const command = hookOf(dir)
+		expect(command).toBe(pinned('0.2.0'))
+		expect(command).toContain('then cyberlegion mail hook --event SessionStart;')
+	})
+
+	it('init without --pin leaves the cursor fallback unpinned', () => {
+		const dir = freshProjectDir()
+		legion(['init', '--agent', 'cursor', '--dir', dir])
+		expect(hookOf(dir)).toContain('npx -y cyberlegion mail hook --event SessionStart')
+		expect(hookOf(dir)).not.toContain('@')
+	})
+
+	it.each([
+		[
+			're-running init over an older cursor hook generation rewrites it in place',
+			'npx cyberlegion@0.1.0 mail hook --event SessionStart',
+		],
+		[
+			're-running init over a legacy bare cursor entry rewrites it in place',
+			'cyberlegion mail hook --event SessionStart',
+		],
+	])('%s', (_title, older) => {
+		const dir = freshProjectDir()
+		writeHooks(dir, [{ command: older }])
+		legion(['init', '--agent', 'cursor', '--dir', dir])
+		expect(readCfg(dir, '.cursor/hooks.json').hooks.sessionStart).toEqual([{ command: PATH_FIRST }])
+	})
+
+	it('re-running init with a different --pin re-pins the cursor hook in place', () => {
+		const dir = freshProjectDir()
+		legion(['init', '--agent', 'cursor', '--pin', '0.1.0', '--dir', dir])
+		legion(['init', '--agent', 'cursor', '--pin', '0.2.0', '--dir', dir])
+		expect(readCfg(dir, '.cursor/hooks.json').hooks.sessionStart).toEqual([{ command: pinned('0.2.0') }])
+	})
+
+	it("init leaves a cursor hook that is not cyberlegion's untouched", () => {
+		const dir = freshProjectDir()
+		writeHooks(dir, [{ command: 'echo other' }])
+		legion(['init', '--agent', 'cursor', '--dir', dir])
+		expect(readCfg(dir, '.cursor/hooks.json').hooks.sessionStart).toEqual([
+			{ command: 'echo other' },
+			{ command: PATH_FIRST },
+		])
 	})
 })

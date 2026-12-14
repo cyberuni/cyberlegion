@@ -292,8 +292,8 @@ describe('spec:cyberlegion/identity', () => {
 
 		it("absent env signals, the tmux pane's own running command is probed", () => {
 			expect(
-				detectHarness(undefined, { ...ctx({ TMUX_PANE: '%1' }, paneExec('cursor-agent')), grokResolves: false }),
-			).toBe('cursor')
+				detectHarnessResult(undefined, { ...ctx({ TMUX_PANE: '%1' }, paneExec('cursor-agent')), grokResolves: false }),
+			).toEqual({ harness: 'cursor', cursorAlias: false })
 		})
 
 		it('a tmux pane running cursor-agent returns grok and marks the cursor alias when the grok executable resolves', () => {
