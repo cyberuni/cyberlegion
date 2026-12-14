@@ -1478,6 +1478,15 @@ describe('clear resolves each harness own fresh-context command from the per-har
 		expect(sent.at(-2)).toEqual(['-u', 'send-keys', '-t', '%9', '-l', command])
 		expect(sent.at(-1)).toEqual(['-u', 'send-keys', '-t', '%9', 'Enter'])
 	})
+
+	// Not an Examples row of the Outline, but the per-harness map carries copilot too.
+	it('clear types /clear into a copilot pane', async () => {
+		registerUnit({ id: 'h-copilot', harness: 'copilot' as Harness })
+		const res = await clearUnit(ctx(), 'h-copilot')
+		expect(res.command).toBe('/clear')
+		expect(sent.at(-2)).toEqual(['-u', 'send-keys', '-t', '%9', '-l', '/clear'])
+		expect(sent.at(-1)).toEqual(['-u', 'send-keys', '-t', '%9', 'Enter'])
+	})
 })
 
 describe('clear fails loud on a harness whose reset would not truly empty the context', () => {
