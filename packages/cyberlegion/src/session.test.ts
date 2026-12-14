@@ -1498,7 +1498,7 @@ describe('clear fails loud on a harness whose reset would not truly empty the co
 })
 
 describe('clear errors on an unmapped harness rather than guessing a command', () => {
-	it('throws naming the reset map and sends nothing to its pane', async () => {
+	it('clear errors on an unmapped harness rather than guessing a command', async () => {
 		registerUnit({ id: 'merc1', harness: 'mercury' as Harness })
 		await expect(clearUnit(ctx(), 'merc1')).rejects.toThrow(/reset map/)
 		expect(sent).toHaveLength(0)

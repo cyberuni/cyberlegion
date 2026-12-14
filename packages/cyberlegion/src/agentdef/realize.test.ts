@@ -43,7 +43,9 @@ describe('realizeLaunch', () => {
 	})
 
 	it('realizeLaunch maps grok and the cursor alias to the grok binary when the grok executable resolves', () => {
-		expect(realizeLaunch(def({ harness: 'grok', instructions: '' }), { grokResolves: true }).command).toMatch(/^grok/)
+		expect(realizeLaunch(def({ harness: 'grok', instructions: '' }), { grokResolves: true }).command).toMatch(
+			/^grok( |$)/,
+		)
 		expect(realizeLaunch(def({ harness: 'cursor', instructions: '' }), { grokResolves: true }).command).toMatch(/^grok/)
 	})
 
