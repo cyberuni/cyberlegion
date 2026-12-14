@@ -257,12 +257,12 @@ describe('spec:cyberlegion/identity', () => {
 			expect(detectHarness(undefined, { ...ctx({ [envKey]: '1' }), grokResolves: false })).toBe(harness)
 		})
 
-		it('a GROK env var is not a harness signal when the grok executable does not resolve', () => {
-			expect(detectHarness(undefined, { ...ctx({ GROK_X: '1' }), grokResolves: false })).toBeUndefined()
+		it('the Grok Build session signal is not a harness signal when the grok executable does not resolve', () => {
+			expect(detectHarness(undefined, { ...ctx({ GROK_AGENT: '1' }), grokResolves: false })).toBeUndefined()
 		})
 
-		it('a GROK env var records grok when the grok executable resolves', () => {
-			expect(detectHarnessResult(undefined, { ...ctx({ GROK_X: '1' }), grokResolves: true })).toEqual({
+		it('the Grok Build session signal records grok when the grok executable resolves', () => {
+			expect(detectHarnessResult(undefined, { ...ctx({ GROK_AGENT: '1' }), grokResolves: true })).toEqual({
 				harness: 'grok',
 				cursorAlias: false,
 			})
@@ -275,11 +275,19 @@ describe('spec:cyberlegion/identity', () => {
 			})
 		})
 
-		it('a GROK env var wins over a CURSOR env var and does not mark the cursor alias', () => {
-			expect(detectHarnessResult(undefined, { ...ctx({ GROK_X: '1', CURSOR_X: '1' }), grokResolves: true })).toEqual({
+		it('the Grok Build session signal wins over a CURSOR env var and does not mark the cursor alias', () => {
+			expect(
+				detectHarnessResult(undefined, { ...ctx({ GROK_AGENT: '1', CURSOR_X: '1' }), grokResolves: true }),
+			).toEqual({
 				harness: 'grok',
 				cursorAlias: false,
 			})
+		})
+
+		it('a GROK key that is not the Grok Build session signal does not record grok', () => {
+			expect(detectHarness(undefined, { ...ctx({ GROK_BUILD_API_KEY: 'k', CODEX_X: '1' }), grokResolves: true })).toBe(
+				'codex',
+			)
 		})
 
 		it("absent env signals, the tmux pane's own running command is probed", () => {

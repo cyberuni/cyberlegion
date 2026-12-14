@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { basename, resolve } from 'node:path'
+import { detectHarness as agentkitDetectHarness } from 'cyber-agentkit'
 import {
 	currentPane,
 	type Exec,
@@ -338,6 +339,12 @@ export function listAgents(store: Store): AgentRecord[] {
 	return store.listAgents()
 }
 
+/** Whether the env carries the Grok Build session signal, as cyber-agentkit's `detectHarness` reads it
+ * (`GROK_AGENT=1`). Any other `GROK*` key, such as an exported `GROK_BUILD_API_KEY`, is not a signal. */
+function grokBuildSession(env: NodeJS.ProcessEnv): boolean {
+	return agentkitDetectHarness({ env }).candidates.includes('grok')
+}
+
 /** Detect the harness: explicit wins, then env probes, then the tmux pane command. Writes nothing;
  * the returned `cursorAlias` is for the caller to speak. */
 export function detectHarnessResult(explicit: string | undefined, ctx: IdContext): HarnessDetection | undefined {
@@ -345,7 +352,7 @@ export function detectHarnessResult(explicit: string | undefined, ctx: IdContext
 	if (explicit) return resolveHarnessName(explicit, grok)
 	const env = ctx.env ?? process.env
 	if (env.CLAUDECODE || env.CLAUDE_CODE_ENTRYPOINT) return { harness: 'claude', cursorAlias: false }
-	if (grok && Object.keys(env).some((k) => k.startsWith('GROK'))) return { harness: 'grok', cursorAlias: false }
+	if (grok && grokBuildSession(env)) return { harness: 'grok', cursorAlias: false }
 	if (Object.keys(env).some((k) => k.startsWith('CURSOR'))) {
 		return grok ? { harness: 'grok', cursorAlias: true } : { harness: 'cursor', cursorAlias: false }
 	}

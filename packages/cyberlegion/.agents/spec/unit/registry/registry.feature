@@ -476,32 +476,38 @@ Feature: unit registry — register, discover, and prune legion units
       | CURSOR_X  | cursor  |
       | CODEX_X   | codex   |
 
-  Scenario: a GROK env var is not a harness signal when the grok executable does not resolve
+  Scenario: the Grok Build session signal is not a harness signal when the grok executable does not resolve
     Given the grok executable does not resolve on PATH
-    And a session with GROK_X set, no other harness signal, and no --harness
+    And a session with GROK_AGENT=1 set, no other harness signal, and no --harness
     When harness detection runs
     Then it reports nothing
 
-  Scenario: a GROK env var records grok when the grok executable resolves
+  Scenario: the Grok Build session signal records grok when the grok executable resolves
     Given the grok executable resolves on PATH
-    And a session with GROK_X set and no --harness
+    And a session with GROK_AGENT=1 set and no --harness
     When harness detection runs
     Then it reports grok
     And it does not mark the input as the cursor alias
 
   Scenario: a CURSOR env var returns grok and marks the cursor alias when the grok executable resolves
     Given the grok executable resolves on PATH
-    And a session with CURSOR_X set, no GROK env key, and no --harness
+    And a session with CURSOR_X set, no Grok Build session signal, and no --harness
     When harness detection runs
     Then it reports grok
     And it marks the input as the cursor alias
 
-  Scenario: a GROK env var wins over a CURSOR env var and does not mark the cursor alias
+  Scenario: the Grok Build session signal wins over a CURSOR env var and does not mark the cursor alias
     Given the grok executable resolves on PATH
-    And a session with both GROK_X and CURSOR_X set and no --harness
+    And a session with both GROK_AGENT=1 and CURSOR_X set and no --harness
     When harness detection runs
     Then it reports grok
     And it does not mark the input as the cursor alias
+
+  Scenario: a GROK key that is not the Grok Build session signal does not record grok
+    Given the grok executable resolves on PATH
+    And a session with GROK_BUILD_API_KEY and CODEX_X set and no --harness
+    When harness detection runs
+    Then it reports codex
 
   Scenario: absent env signals, the tmux pane's own running command is probed
     Given the grok executable does not resolve on PATH

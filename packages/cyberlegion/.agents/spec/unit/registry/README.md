@@ -217,11 +217,14 @@ and the name `grok` is unrecognized. A pane command `grok` when the executable d
 not a harness signal.
 
 What sets the alias flag, once the executable resolves: explicit `--harness cursor`, a `CURSOR*` env
-key with no `GROK*` key, and a pane command `cursor-agent`. What returns `grok` with the flag clear:
-explicit `--harness grok`, a `GROK*` env key, and a pane command `grok` or `agent`. A `GROK*` key is
-read before any `CURSOR*` key, so a session that carries both returns `grok` with the flag clear.
-When the executable does not resolve, a pane command `agent` returns `cursor` with the flag clear,
-and a `GROK*` key is not a harness signal.
+key with no Grok Build session signal, and a pane command `cursor-agent`. What returns `grok` with the
+flag clear: explicit `--harness grok`, the Grok Build session signal, and a pane command `grok` or
+`agent`. The Grok Build session signal is whatever `detectHarness()` in `cyber-agentkit` counts as
+grok (`GROK_AGENT=1`). Any other `GROK*` key, such as an exported `GROK_BUILD_API_KEY`, is not a
+harness signal, so it cannot turn a Codex session into grok. The Grok Build session signal is read
+before any `CURSOR*` key, so a session that carries both returns `grok` with the flag clear. When the
+executable does not resolve, a pane command `agent` returns `cursor` with the flag clear, and the Grok
+Build session signal is not a harness signal.
 
 Extensions: an explicit name this machine does not accept throws, naming the names it does accept
 (`claude`, `cursor`, `codex`, and `grok` only when the executable resolves). Nothing detected makes
@@ -637,7 +640,7 @@ graph TD
   HD2 -- "claude or codex" --> HD2Y2["that harness"]
   HD1 -- no --> HD3{"CLAUDECODE or CLAUDE_CODE_ENTRYPOINT set?"}
   HD3 -- yes --> HD3Y["claude"]
-  HD3 -- no --> HDG{"any GROK* key, and grok resolves on PATH?"}
+  HD3 -- no --> HDG{"Grok Build session signal, and grok resolves on PATH?"}
   HDG -- yes --> HDGY
   HDG -- no --> HD4{"any CURSOR* env key?"}
   HD4 -- yes --> HD4P{"grok executable resolves on PATH?"}
@@ -960,10 +963,11 @@ adapters.
 | `HD2Y` | `--harness cursor`, grok executable does not resolve | `an explicit --harness cursor stays cursor when the grok executable does not resolve` |
 | `HD2X` | `--harness gemini`, each PATH state | `an unknown harness name is rejected` |
 | `HD3Y` / `HD4Y` / `HD5Y` | grok executable does not resolve, one harness env var per Examples row, no `--harness` | `harness-specific env vars are detected absent --harness` |
-| `HD8` | `GROK_X` set, no other signal, grok executable does not resolve | `a GROK env var is not a harness signal when the grok executable does not resolve` |
-| `HDG` | `GROK_X` set, grok executable resolves | `a GROK env var records grok when the grok executable resolves` |
-| `HDCD` | `CURSOR_X` set, no GROK key, grok executable resolves | `a CURSOR env var returns grok and marks the cursor alias when the grok executable resolves` |
-| `HDGY` | both `GROK_X` and `CURSOR_X` set, grok executable resolves | `a GROK env var wins over a CURSOR env var and does not mark the cursor alias` |
+| `HD8` | `GROK_AGENT=1` set, no other signal, grok executable does not resolve | `the Grok Build session signal is not a harness signal when the grok executable does not resolve` |
+| `HDG` | `GROK_AGENT=1` set, grok executable resolves | `the Grok Build session signal records grok when the grok executable resolves` |
+| `HDCD` | `CURSOR_X` set, no Grok Build session signal, grok executable resolves | `a CURSOR env var returns grok and marks the cursor alias when the grok executable resolves` |
+| `HDGY` | both `GROK_AGENT=1` and `CURSOR_X` set, grok executable resolves | `the Grok Build session signal wins over a CURSOR env var and does not mark the cursor alias` |
+| `HD5Y` | `GROK_BUILD_API_KEY` and `CODEX_X` set, grok executable resolves | `a GROK key that is not the Grok Build session signal does not record grok` |
 | `HD4Y` | `$TMUX_PANE` set, no harness env vars, the pane runs cursor-agent, grok executable does not resolve | `absent env signals, the tmux pane's own running command is probed` |
 | `HD4Y` | `CURSOR_X` set, no `--harness`, grok executable does not resolve | `a CURSOR env var returns cursor and does not mark the cursor alias when the grok executable does not resolve` |
 | `HDCD` | an empty registry, detection of `--harness cursor`, grok executable resolves | `harness detection writes no record and prints no deprecation line` |
