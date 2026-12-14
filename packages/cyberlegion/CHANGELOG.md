@@ -1,5 +1,42 @@
 # cyberlegion
 
+## 2.3.0
+
+### Minor Changes
+
+- 518aeda: Treat `grok` as a harness when the `grok` executable resolves on PATH. Explicit `cursor`, a `CURSOR*` env signal, and a `cursor-agent` pane then record and launch grok, and stderr says cursor is deprecated.
+
+### Patch Changes
+
+- 6edfa80: Write the project hook config the way the repository's formatter would, through `writeJsonFile` from `cyber-agentkit`, so a config cyberlegion writes passes the repository's format check.
+- 518aeda: Update cyber-agentkit to 2.27.0.
+- 8638702: Update `cyber-mux` to 0.13.0.
+- bb8eece: `dispatch-governance` now holds a dispatch brief to five parts: the goal, a done check that can pass or fail, the proof, what is known, and the constraints, with no how. A cause or method in the request goes into the brief as a hypothesis for the unit to test, not an order. The brief asks for the result as a summary plus a pointer (a PR URL or file path), not raw output.
+- 4ff1d4c: `dispatch-governance` now retries a failed dispatch, or one whose result did not pass its done check, as a fresh unit whose brief carries the failure evidence: what was tried, the output or verdict that failed, and the done check it missed. It reuses the failed unit with `unit clear` or `unit restart` only when its state is costly to move, and says why. A higher model tier is for producing work after two failures, never for judging or measuring it. The `legate` gateway hands a retry to `dispatch-governance`.
+- 976c36a: Regenerate the skill CLI forwarders with universal-plugin 0.24. `bin/cyberlegion.mjs` now names `../dist/cli.mjs` by a literal import so the forwarders recognize the package as a checkout. A checkout with no built CLI now falls back to the pinned published CLI through npx.
+- f6889d0: The skills' CLI forwarders now fall back to `npx -y --prefix=<forwarder folder> cyberlegion@<version>`, so the fallback no longer fails with `cyberlegion: not found` from the root of a pnpm workspace that has `cyberlegion` as a nested dependency.
+- 8638702: Keep the cursor deprecation notice when `unit who --reconcile` adopts a herdr pane that cyber-mux 0.13 lists as `grok` with `harnessAlias: 'cursor'`.
+- 84865b4: The `legate` skill now declares an `argument-hint`, so Claude Code shows what to type after `/cyberlegion:legate`: `message <peer>`, `inbox`, `await <thread>`, `who`, `spawn <agent>`, `close <unit>`, or `dispatch <role> <brief>`. Its description now opens with what the skill does.
+- 6db9777: Update runtime dependencies.
+- e2637c9: Update runtime dependencies.
+- 0674349: Update runtime dependencies.
+- c11aa6f: Update runtime dependencies.
+- 976c36a: Update runtime dependencies.
+- dce0ca8: Update runtime dependencies.
+- 5c2db8b: Update runtime dependencies.
+- d52acc5: Update runtime dependencies.
+- e69c052: Update runtime dependencies.
+- 57aea5f: Update runtime dependencies.
+- 2c9f54b: Update runtime dependencies.
+- e56e1d2: Update runtime dependencies.
+- c688067: Update runtime dependencies.
+- 975f35f: Update runtime dependencies.
+- 16782b9: Update runtime dependencies.
+- 931c7fd: Update runtime dependencies.
+- 001819f: Update runtime dependencies.
+- 79c7477: Update runtime dependencies.
+- 958ebf7: Wake a spawned or restarted session with a copy of its brief at `$XDG_CACHE_HOME/legion-briefs/<id>.md` (else `~/.cache/legion-briefs/`), not the hub path. Grok blocked the first turn that named `~/.agents/cyberlegion/...`. The hub file stays canonical; if the copy fails, the hub path is named as before.
+
 ## 2.2.0
 
 ### Minor Changes
