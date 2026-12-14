@@ -17,7 +17,7 @@ export { listAgentDefs, resolveAgentDef } from './agentdef/resolve.ts'
 export type { DecommissionInput, DecommissionResult } from './decommission.ts'
 export { decommission } from './decommission.ts'
 // ── Identity + registry ────────────────────────────────────────────────────────────────────────
-export type { Exec, IdContext, PruneOptions, RegisterInput } from './identity.ts'
+export type { Exec, IdContext, PruneOptions, RegisterInput, ReleasedRecord } from './identity.ts'
 export {
 	bumpLastSeen,
 	detectHarness,
@@ -26,6 +26,7 @@ export {
 	prune,
 	realExec,
 	register,
+	releaseExitedLeases,
 	resolveAgent,
 	resolveRecipient,
 	resolveSelfId,

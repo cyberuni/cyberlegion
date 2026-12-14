@@ -80,4 +80,22 @@ describe('spec:cyberlegion/unit/registry — landed worktrees for prune', () => 
 		const landed = await landedWorktrees({ store })
 		expect(landed(root)).toBe(false)
 	})
+
+	it('a clean, landed worktree a record owns counts as landed', async () => {
+		const root = worktree('owned')
+		const rec: AgentRecord = {
+			id: 'o1',
+			handle: 'o1',
+			harness: 'claude',
+			cwd: root,
+			pane: null,
+			status: 'exited',
+			createdAt: '2026-01-01T00:00:00.000Z',
+			lastSeen: '2026-01-01T00:00:00.000Z',
+			worktree: { root, branch: 'owned', primaryRoot: primary },
+		}
+		store.putAgent(rec)
+		const landed = await landedWorktrees({ store })
+		expect(landed(root)).toBe(true)
+	})
 })

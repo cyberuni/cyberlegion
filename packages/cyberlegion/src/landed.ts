@@ -4,10 +4,11 @@ import { type IdContext, listAgents, realExec } from './identity.ts'
 import { asyncExec, LEASE_IGNORE } from './worktree-lease.ts'
 
 /**
- * Which worktrees a unit shares hold work that has landed, as the `landed` judgment `prune` takes.
+ * Which worktrees a unit owns or shares hold work that has landed, as the `landed` judgment `prune`
+ * and `releaseExitedLeases` take.
  * It is the worktree library's own judgment, the one its `acquire` recycles a worktree by: the
  * checkout is clean and its branch has landed on the default branch. Asked once per repository
- * before prune's synchronous pass, for every shared worktree still on disk. A worktree git cannot
+ * before prune's synchronous pass, for every owned or shared worktree still on disk. A worktree git cannot
  * judge (detached, no default branch, a repository git does not know) does not count as landed, so
  * prune keeps the record that points at it.
  */
@@ -15,8 +16,9 @@ export async function landedWorktrees(ctx: Pick<IdContext, 'store' | 'exec'>): P
 	const exec = asyncExec(ctx.exec ?? realExec)
 	const roots = new Map<string, string | undefined>()
 	for (const rec of listAgents(ctx.store)) {
-		const shared = rec.sharedWorktree
-		if (shared?.root && existsSync(shared.root)) roots.set(shared.root, shared.primaryRoot)
+		for (const checkout of [rec.worktree, rec.sharedWorktree]) {
+			if (checkout?.root && existsSync(checkout.root)) roots.set(checkout.root, checkout.primaryRoot)
+		}
 	}
 	const landed = new Set<string>()
 	const asked = new Set<string>()

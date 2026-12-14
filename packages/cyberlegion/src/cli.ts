@@ -23,11 +23,14 @@ import {
 	listAgents,
 	loadAgent,
 	onCallerServer,
+	type PrunedRecord,
 	prune,
+	type ReleasedRecord,
 	realExec,
 	reconcile,
 	registerSelf,
 	registerStanding,
+	releaseExitedLeases,
 	resolveAgent,
 	resolveOwnerMailbox,
 	resolvePresence,
@@ -341,11 +344,20 @@ syncsUnits(withGlobals(unit.command('who')))
 	.action(runWho)
 
 syncsUnits(withGlobals(unit.command('prune')))
-	.description('mark dead units exited and delete exited units that leave no work on disk')
+	.description(
+		'mark dead units exited, delete exited units that leave no work on disk, and release the worktree lease of exited units whose work has landed',
+	)
 	.action(async (opts) => {
 		const ctx = ctxOf(opts)
 		touch(ctx)
-		const changed = prune(ctx, { landed: await landedWorktrees(ctx) })
+		const landed = await landedWorktrees(ctx)
+		const marked = prune(ctx, { landed })
+		const released = await releaseExitedLeases(ctx, { landed })
+		const freed = new Set(released.map((r) => r.id))
+		const changed: (PrunedRecord & { lease?: ReleasedRecord['lease'] })[] = [
+			...marked.filter((r) => !freed.has(r.id)),
+			...released,
+		]
 		emit(formatOf(opts), {
 			toon: toonList(
 				'pruned',
@@ -354,6 +366,7 @@ syncsUnits(withGlobals(unit.command('prune')))
 					{ key: 'id', get: (a) => a.id },
 					{ key: 'handle', get: (a) => a.handle },
 					{ key: 'pruned', get: (a) => a.pruned },
+					{ key: 'lease', get: (a) => a.lease ?? '-' },
 				],
 				`${changed.length} pruned (${changed.filter((a) => a.pruned === 'deleted').length} deleted)`,
 			),

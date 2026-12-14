@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { acquire } from 'cyber-agentkit/worktrees'
 import { openStore } from 'cynapse'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { FileStore } from './store/file-store.ts'
@@ -202,6 +203,39 @@ describe('spec:cyberlegion/unit', () => {
 			expect(out).not.toContain('keep1')
 			expect(store.getAgent('drop1')).toBeUndefined()
 			expect(store.getAgent('keep1')?.status).toBe('exited')
+		})
+
+		it('prune releases the lease of an exited unit whose leased worktree has landed and reports it deleted', async () => {
+			const repo = mkdtempSync(join(tmpdir(), 'cl-repo-'))
+			const git = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8' })
+			git(repo, 'init', '-q', '-b', 'main')
+			git(repo, '-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '--allow-empty', '-m', 'init')
+			const lease = await acquire({ primaryRoot: repo, holder: 'cyberlegion:done1', branch: 'done1' })
+			const lockFile = join(git(lease.worktree, 'rev-parse', '--path-format=absolute', '--git-dir').trim(), 'locked')
+			const store = new FileStore(space)
+			store.putAgent({
+				id: 'done1',
+				handle: 'done1',
+				harness: 'claude',
+				cwd: lease.worktree,
+				pane: null,
+				status: 'exited',
+				createdAt: '2026-01-01T00:00:00.000Z',
+				lastSeen: '2026-01-01T00:00:00.000Z',
+				worktree: {
+					root: lease.worktree,
+					branch: 'done1',
+					primaryRoot: repo,
+					lease: { leaseId: lease.leaseId, holder: lease.holder },
+				},
+			})
+			expect(existsSync(lockFile)).toBe(true)
+			const out = legion(['unit', 'prune'])
+			expect(out).toContain('done1,deleted,released')
+			expect(out).toContain('1 pruned (1 deleted)')
+			expect(store.getAgent('done1')).toBeUndefined()
+			expect(existsSync(lockFile)).toBe(false)
+			expect(existsSync(lease.worktree)).toBe(true)
 		})
 
 		it('who reports a definitive empty state when nothing is registered', () => {

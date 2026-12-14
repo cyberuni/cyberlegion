@@ -15,6 +15,7 @@ import { resolvePrimaryRoot } from 'cyber-mux/worktree'
 import { normalizeMuxEnv } from './mux-env.ts'
 import { sanitizePane } from './paths.ts'
 import type { AgentRecord, Harness, StandingHome, Store } from './store/store.ts'
+import { asyncExec, libraryLeases } from './worktree-lease.ts'
 
 // The cyber-mux package now owns the synchronous command-runner seam; re-exported under the same
 // names (`Exec`/`realExec`) so this public façade is unchanged for every existing consumer.
@@ -1266,18 +1267,59 @@ export function isPrimaryCheckout(worktreeRoot: string | undefined, primaryRoot:
  * someone else.
  */
 function deleteExited(ctx: IdContext, landed: (root: string) => boolean): AgentRecord[] {
-	const exec = ctx.exec ?? realExec
 	const deleted: AgentRecord[] = []
 	for (const rec of listAgents(ctx.store)) {
 		if (rec.status !== 'exited' || isSessionIndependent(rec) || keepsWorktree(ctx.store, rec, landed)) continue
-		const primaryRoot = rec.worktree?.primaryRoot
-		if (primaryRoot && existsSync(primaryRoot)) exec('git', ['-C', primaryRoot, 'worktree', 'prune'])
-		const pane = rec.pane?.id ?? ctx.store.findPaneByAgentId(rec.id)
-		if (pane && ctx.store.resolvePaneId(pane) === rec.id) ctx.store.removePaneIndex(pane)
-		ctx.store.removeAgent(rec.id)
-		ctx.store.removeAgentData(rec.id)
-		ctx.store.removeMailbox(rec.id)
+		reapExited(ctx, rec)
 		deleted.push(rec)
 	}
 	return deleted
+}
+
+/** Delete one exited unit's record, brief, mailbox, and the pane pointer that still names it. */
+function reapExited(ctx: IdContext, rec: AgentRecord): void {
+	const exec = ctx.exec ?? realExec
+	const primaryRoot = rec.worktree?.primaryRoot
+	if (primaryRoot && existsSync(primaryRoot)) exec('git', ['-C', primaryRoot, 'worktree', 'prune'])
+	const pane = rec.pane?.id ?? ctx.store.findPaneByAgentId(rec.id)
+	if (pane && ctx.store.resolvePaneId(pane) === rec.id) ctx.store.removePaneIndex(pane)
+	ctx.store.removeAgent(rec.id)
+	ctx.store.removeAgentData(rec.id)
+	ctx.store.removeMailbox(rec.id)
+}
+
+/** An exited unit `releaseExitedLeases` deleted, with what happened to its lease: `released`, or
+ * `lost` when the lock no longer carried its lease. */
+export type ReleasedRecord = AgentRecord & { pruned: 'deleted'; lease: 'released' | 'lost' }
+
+/**
+ * Release the worktree lease of every exited unit whose leased worktree has landed, and delete the
+ * unit, as `unit close` would — the worktree stays on disk for the library's next `acquire` to
+ * recycle. `prune` keeps an exited unit whose own linked worktree is on disk, since only `unit close`
+ * frees it; without this pass a lease held by a unit that exited without a close is never freed.
+ *
+ * A unit qualifies only when it is exited (never active or stopped), holds a lease on its own linked
+ * worktree still on disk, no other record points at that worktree, and the work there has landed
+ * (`landed`: clean, and the branch reachable from the default branch). Anything else keeps its lease.
+ * The release runs before the reap, so a release that throws leaves the record for a retry. A release
+ * that finds the lock no longer carries this lease still deletes the record: the worktree is clean
+ * and landed, so nothing is orphaned.
+ */
+export async function releaseExitedLeases(
+	ctx: IdContext,
+	options: { landed: (root: string) => boolean },
+): Promise<ReleasedRecord[]> {
+	const exec = ctx.exec ?? realExec
+	const released: ReleasedRecord[] = []
+	for (const rec of listAgents(ctx.store)) {
+		if (rec.status !== 'exited' || isSessionIndependent(rec)) continue
+		const own = rec.worktree
+		const lease = own?.lease
+		if (!lease || !linkedOnDisk(own)) continue
+		if (pointedAtByOther(ctx.store, own.root, rec.id) || !options.landed(own.root)) continue
+		const result = await libraryLeases.release({ worktree: own.root, ...lease }, { exec: asyncExec(exec) })
+		reapExited(ctx, rec)
+		released.push({ ...rec, pruned: 'deleted', lease: result.released ? 'released' : 'lost' })
+	}
+	return released
 }
