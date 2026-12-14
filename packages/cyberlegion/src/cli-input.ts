@@ -38,18 +38,21 @@ export interface SpawnCommandOptions {
 export function spawnCommandInput(
 	opts: SpawnCommandOptions,
 	listCursorModels?: () => readonly string[],
+	grokResolves = false,
 ): {
 	input: SpawnInput
 	noWake: boolean
 	launched: { model?: string; effort?: string; effortNotApplied?: string }
+	cursorAlias: boolean
 } {
-	const { harness, command, model, effort, effortNotApplied, briefInstructions } = resolveSpawnLaunch({
+	const { harness, command, model, effort, effortNotApplied, briefInstructions, cursorAlias } = resolveSpawnLaunch({
 		agent: opts.agent,
 		agentFile: opts.agentFile,
 		harness: opts.harness,
 		model: opts.model,
 		effort: opts.effort,
 		listCursorModels,
+		grokResolves,
 	})
 	if (!harness) throw new Error('unit spawn needs --harness, or --agent/--agent-file resolving one')
 	return {
@@ -71,6 +74,7 @@ export function spawnCommandInput(
 		noWake: opts.wake === false,
 		// What the launch carries, from whichever source won — absent where the harness default applies.
 		launched: { model, effort, effortNotApplied },
+		cursorAlias: cursorAlias === true,
 	}
 }
 

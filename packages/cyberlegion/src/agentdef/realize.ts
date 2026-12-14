@@ -25,6 +25,8 @@ export interface RealizeLaunchOptions {
 	/** The model ids `cursor-agent models` lists, for carrying a cursor effort as a flat model id.
 	 * Called only for a cursor launch with both a model and an effort; absent, nothing is listed. */
 	listCursorModels?: () => readonly string[]
+	/** When true, a cursor harness is the grok alias: launch grok with grok's flags. */
+	grokResolves?: boolean
 }
 
 export interface RealizedLaunch {
@@ -78,11 +80,12 @@ function tomlBasicString(value: string): string {
 }
 
 /** The instruction arguments for one harness. Only claude has an append-to-system-prompt flag;
- * codex takes a `developer_instructions` config override, added on top of its own base
- * instructions. Cursor has no channel at all — its instructions go to the brief instead. */
+ * grok takes `--rules`; codex takes a `developer_instructions` config override, added on top of
+ * its own base instructions. Cursor has no channel at all — its instructions go to the brief instead. */
 function instructionArgs(harness: Harness, instructions: string): string[] {
 	if (!instructions || harness === 'cursor') return []
 	if (harness === 'claude') return ['--append-system-prompt', shellQuote(instructions)]
+	if (harness === 'grok') return ['--rules', shellQuote(instructions)]
 	return ['-c', shellQuote(`developer_instructions=${tomlBasicString(instructions)}`)]
 }
 
@@ -90,7 +93,8 @@ function instructionArgs(harness: Harness, instructions: string): string[] {
  * def's own tags, which win over the harness default. The def's effort and instructions each go
  * through the harness's own control (see `cursorModel`, `modelAndEffortArgs`, `instructionArgs`). */
 export function realizeLaunch(def: AgentDef, opts: RealizeLaunchOptions = {}): RealizedLaunch {
-	const harness = opts.harness ?? def.harness ?? DEFAULT_HARNESS
+	const requested = opts.harness ?? def.harness ?? DEFAULT_HARNESS
+	const harness = opts.grokResolves && requested === 'cursor' ? 'grok' : requested
 	const effort = opts.effort ?? def.effort
 	const asked = opts.model ?? def.model
 	const cursor = harness === 'cursor' ? cursorModel(asked, effort, opts.listCursorModels) : undefined
@@ -131,6 +135,7 @@ export function resolveSpawnLaunch(input: {
 	cwd?: string
 	searchRoots?: string[]
 	listCursorModels?: () => readonly string[]
+	grokResolves?: boolean
 }): {
 	harness?: string
 	command?: string
@@ -138,22 +143,36 @@ export function resolveSpawnLaunch(input: {
 	effort?: string
 	effortNotApplied?: string
 	briefInstructions?: string
+	cursorAlias?: boolean
 } {
+	const grokResolves = input.grokResolves === true
+	const resolvedHarness =
+		input.harness === undefined ? undefined : grokResolves && input.harness === 'cursor' ? 'grok' : input.harness
+	const cursorAlias = grokResolves && input.harness === 'cursor'
 	const overrides = {
-		harness: input.harness as Harness | undefined,
+		harness: resolvedHarness as Harness | undefined,
 		model: input.model,
 		effort: input.effort,
 		listCursorModels: input.listCursorModels,
+		grokResolves,
 	}
 	if (!input.agent && !input.agentFile) {
-		if (!input.harness || (!input.model && !input.effort)) return { harness: input.harness }
-		return realizeLaunch({ name: input.harness, instructions: '', path: '' }, overrides)
+		if (!resolvedHarness) return { harness: undefined }
+		if (!input.model && !input.effort && resolvedHarness === input.harness) {
+			return { harness: resolvedHarness, ...(cursorAlias ? { cursorAlias } : {}) }
+		}
+		return {
+			...realizeLaunch({ name: resolvedHarness, instructions: '', path: '' }, overrides),
+			...(cursorAlias ? { cursorAlias } : {}),
+		}
 	}
 	const def = resolveAgentDef({
 		name: input.agent,
 		file: input.agentFile,
 		...(input.cwd ? { cwd: input.cwd } : {}),
 		...(input.searchRoots ? { searchRoots: input.searchRoots } : {}),
+		grokResolves,
 	})
-	return realizeLaunch(def, overrides)
+	const alias = cursorAlias || (grokResolves && def.harness === 'cursor' && input.harness === undefined)
+	return { ...realizeLaunch(def, overrides), ...(alias ? { cursorAlias: true } : {}) }
 }

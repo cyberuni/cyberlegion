@@ -495,12 +495,13 @@ describe("spawn records the launch command on the peer's record", () => {
 })
 
 describe('spawn errors', () => {
-	it('errors on an unmapped harness without launching', async () => {
+	it('an unmapped --harness errors without opening a worktree or session', async () => {
 		await expect(spawn(ctx(), { harness: 'grok', task: 't' })).rejects.toThrow(/launch map/)
 		// ...and it errors BEFORE anything is opened — no worktree created, no session launched, and
 		// no half-registered record left behind for `who`/`prune` to trip over
 		expect(worktreeAddCalls).toEqual([])
 		expect(sent).toEqual([])
+		expect(allCalls.filter((c) => ['split-window', 'new-window'].includes(tmuxVerb(c.slice(1))))).toEqual([])
 		expect(store.listAgents()).toEqual([])
 	})
 	it('errors when no brief source is supplied, creating and registering nothing', async () => {
@@ -1377,6 +1378,7 @@ describe('resetCommandFor — the per-harness reset map', () => {
 		['codex', '/clear'],
 		['copilot', '/clear'],
 		['cursor', '/new-chat'],
+		['grok', '/new'],
 	])('resolves %s to %s', (harness, command) => {
 		expect(resetCommandFor(harness)).toBe(command)
 	})
@@ -1387,8 +1389,8 @@ describe('resetCommandFor — the per-harness reset map', () => {
 	})
 
 	it('throws naming the reset map for a truly unmapped harness', async () => {
-		expect(() => resetCommandFor('grok')).toThrow(/grok/)
-		expect(() => resetCommandFor('grok')).toThrow(/reset map/)
+		expect(() => resetCommandFor('mercury')).toThrow(/mercury/)
+		expect(() => resetCommandFor('mercury')).toThrow(/reset map/)
 	})
 })
 
@@ -1461,17 +1463,28 @@ describe('clear does not wait on a doorbell the harness put back in the peer pan
 	})
 })
 
+// Scenario Outline: clear resolves each harness's own fresh-context command from a per-harness map —
+// one leaf under the Outline's title, one run per Examples row.
 describe('clear resolves each harness own fresh-context command from the per-harness map', () => {
 	it.each([
 		['claude', '/clear'],
 		['codex', '/clear'],
-		['copilot', '/clear'],
 		['cursor', '/new-chat'],
-	])('sends "%s" for harness %s', async (harness, command) => {
+		['grok', '/new'],
+	])("clear resolves each harness's own fresh-context command from a per-harness map", async (harness, command) => {
 		registerUnit({ id: `h-${harness}`, harness: harness as Harness })
 		const res = await clearUnit(ctx(), `h-${harness}`)
 		expect(res.command).toBe(command)
 		expect(sent.at(-2)).toEqual(['-u', 'send-keys', '-t', '%9', '-l', command])
+		expect(sent.at(-1)).toEqual(['-u', 'send-keys', '-t', '%9', 'Enter'])
+	})
+
+	// Not an Examples row of the Outline, but the per-harness map carries copilot too.
+	it('clear types /clear into a copilot pane', async () => {
+		registerUnit({ id: 'h-copilot', harness: 'copilot' as Harness })
+		const res = await clearUnit(ctx(), 'h-copilot')
+		expect(res.command).toBe('/clear')
+		expect(sent.at(-2)).toEqual(['-u', 'send-keys', '-t', '%9', '-l', '/clear'])
 		expect(sent.at(-1)).toEqual(['-u', 'send-keys', '-t', '%9', 'Enter'])
 	})
 })
@@ -1485,9 +1498,9 @@ describe('clear fails loud on a harness whose reset would not truly empty the co
 })
 
 describe('clear errors on an unmapped harness rather than guessing a command', () => {
-	it('throws naming the reset map and sends nothing to its pane', async () => {
-		registerUnit({ id: 'grok1', harness: 'grok' as Harness })
-		await expect(clearUnit(ctx(), 'grok1')).rejects.toThrow(/reset map/)
+	it('clear errors on an unmapped harness rather than guessing a command', async () => {
+		registerUnit({ id: 'merc1', harness: 'mercury' as Harness })
+		await expect(clearUnit(ctx(), 'merc1')).rejects.toThrow(/reset map/)
 		expect(sent).toHaveLength(0)
 	})
 })

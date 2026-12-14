@@ -69,33 +69,70 @@ Feature: unit lifecycle — warm peer session lifecycle over a multiplexer
     Then the spawn output reports model "(harness default)" and effort "(harness default)"
 
   Scenario: --effort on a cursor spawn with no model launches at the harness default and says the effort was not applied
-    Given the command line is exactly unit spawn --harness cursor --effort high --task t
+    Given the grok executable does not resolve on PATH
+    And the command line is exactly unit spawn --harness cursor --effort high --task t
     When unit spawn runs
-    Then the peer is spawned with a launch command containing no "--model" and no "effort=" text
+    Then the peer is spawned with a launch command that starts with cursor-agent and contains no "--model" and no "effort=" text
     And stderr carries a warning naming cursor, the effort "high", and the missing model
+    And stderr does not say that cursor is deprecated
     And the spawn output reports effort "high (not applied)"
 
   Scenario: a cursor def's effort with no model from any source launches at the harness default and says the effort was not applied
-    Given an agent def with harness cursor and effort high and no model
+    Given the grok executable does not resolve on PATH
+    And an agent def with harness cursor and effort high and no model
     When a caller runs unit spawn --agent <name> --task t
     Then the peer is spawned with a launch command containing no "--model" and no "effort=" text
     And stderr carries a warning naming cursor, the effort "high", and the missing model
     And the spawn output reports effort "high (not applied)"
 
   Scenario: --effort on a cursor spawn with a model launches the flat model id cursor lists for that level
-    Given cursor-agent models lists the id "gpt-5-high"
+    Given the grok executable does not resolve on PATH
+    And cursor-agent models lists the id "gpt-5-high"
     And the command line is exactly unit spawn --harness cursor --model gpt-5 --effort high --task t
     When unit spawn runs
     Then the launch command carries the model argument 'gpt-5-high'
     And the spawn output reports model gpt-5-high and effort high
 
   Scenario: --effort on a cursor spawn with a model cursor lists no flat id for launches the model without the effort and warns
-    Given cursor-agent models lists no id "gpt-5-high"
+    Given the grok executable does not resolve on PATH
+    And cursor-agent models lists no id "gpt-5-high"
     And the command line is exactly unit spawn --harness cursor --model gpt-5 --effort high --task t
     When unit spawn runs
     Then the launch command carries the model argument 'gpt-5' and no "effort=" text
     And stderr carries a warning naming cursor, the effort "high", and the unlisted id "gpt-5-high"
     And the spawn output reports effort "high (not applied)"
+
+  Scenario: --effort on a grok spawn with no model is a flag on the grok command
+    Given the grok executable resolves on PATH
+    And the command line is exactly unit spawn --harness grok --effort high --task t
+    When unit spawn runs
+    Then the launch command starts with grok and carries --effort high and no --model
+    And the spawn output reports effort high
+    And stderr does not warn that the effort was not applied
+
+  Scenario: --effort on a cursor spawn with no model launches grok with that effort when the grok executable resolves
+    Given the grok executable resolves on PATH
+    And the command line is exactly unit spawn --harness cursor --effort high --task t
+    When unit spawn runs
+    Then the launch command starts with grok and carries --effort high
+    And stderr says that cursor is deprecated
+    And stderr does not warn that the effort was not applied
+    And the spawn output reports effort high
+
+  Scenario: --model and --effort on a grok spawn are flags on the grok command
+    Given the grok executable resolves on PATH
+    And the command line is exactly unit spawn --harness grok --model gpt-5 --effort high --task t
+    When unit spawn runs
+    Then the launch command starts with grok and carries --model gpt-5 and --effort high
+    And the spawn output reports model gpt-5 and effort high
+
+  Scenario: --model and --effort on a cursor spawn launch grok with those flags when the grok executable resolves
+    Given the grok executable resolves on PATH
+    And the command line is exactly unit spawn --harness cursor --model gpt-5 --effort high --task t
+    When unit spawn runs
+    Then the launch command starts with grok and carries --model gpt-5 and --effort high
+    And stderr says that cursor is deprecated
+    And the spawn output reports model gpt-5 and effort high
 
   # ── spawn registers the peer it opened ──
   # The title and section comment used to claim registration PRECEDED the launch. Nothing in the
@@ -159,11 +196,28 @@ Feature: unit lifecycle — warm peer session lifecycle over a multiplexer
     Then the peer's brief file contains "seal the north greenhouse vents"
 
   Scenario: a cursor --agent spawn writes the def's instructions in front of the brief under their own heading
-    Given an agent def with harness cursor and instructions "log every soil reading in metric"
+    Given the grok executable does not resolve on PATH
+    And an agent def with harness cursor and instructions "log every soil reading in metric"
     When a caller runs unit spawn --agent <name> --task "sample the west plots"
     Then the peer's brief file opens with an "## Agent instructions" heading followed by "log every soil reading in metric"
     And after that comes a "## Brief" heading followed by "sample the west plots"
     And the launch command carries no "log every soil reading in metric" text
+
+  Scenario: a grok --agent spawn passes the def's instructions as rules and leaves the brief as the task
+    Given the grok executable resolves on PATH
+    And an agent def with harness grok and instructions "log every soil reading in metric"
+    When a caller runs unit spawn --agent <name> --task "sample the west plots"
+    Then the launch command starts with grok and carries --rules and the text "log every soil reading in metric"
+    And the peer's brief file is exactly "sample the west plots"
+    And stderr does not say that cursor is deprecated
+
+  Scenario: a cursor --agent spawn passes instructions as rules on grok when the grok executable resolves
+    Given the grok executable resolves on PATH
+    And an agent def with harness cursor and instructions "log every soil reading in metric"
+    When a caller runs unit spawn --agent <name> --task "sample the west plots"
+    Then the launch command starts with grok and carries --rules and the text "log every soil reading in metric"
+    And the peer's brief file is exactly "sample the west plots"
+    And stderr says that cursor is deprecated
 
   Scenario: a claude --agent spawn's brief file holds the task alone
     Given an agent def with harness claude and instructions "log every soil reading in metric"
@@ -177,12 +231,37 @@ Feature: unit lifecycle — warm peer session lifecycle over a multiplexer
   # be false. Worktree, session and record are the three the refusals do guarantee.
 
   Scenario: an unmapped --harness errors without opening a worktree or session
-    Given a caller running unit spawn --harness grok --task t
+    Given the grok executable does not resolve on PATH
+    And a caller running unit spawn --harness grok --task t
     When unit spawn runs
     Then it throws naming the launch map
     And no worktree is created
     And no session is opened
     And no unit is registered
+
+  Scenario: unit spawn --harness cursor launches cursor-agent and does not say cursor is deprecated when the grok executable does not resolve
+    Given the grok executable does not resolve on PATH
+    And a caller running unit spawn --harness cursor --task t
+    When unit spawn runs
+    Then the peer is registered with harness cursor
+    And the launch command starts with cursor-agent
+    And stderr does not say that cursor is deprecated
+
+  Scenario: unit spawn --harness grok launches grok when the grok executable resolves
+    Given the grok executable resolves on PATH
+    And a caller running unit spawn --harness grok --task t
+    When unit spawn runs
+    Then the peer is registered with harness grok
+    And the launch command starts with grok
+    And stderr does not say that cursor is deprecated
+
+  Scenario: unit spawn --harness cursor launches grok and says cursor is deprecated when the grok executable resolves
+    Given the grok executable resolves on PATH
+    And a caller running unit spawn --harness cursor --task t
+    When unit spawn runs
+    Then the peer is registered with harness grok
+    And the launch command starts with grok
+    And stderr says that cursor is deprecated
 
   # ── No brief source errors ──
 
@@ -1165,6 +1244,7 @@ Feature: unit lifecycle — warm peer session lifecycle over a multiplexer
       | claude  | /clear    |
       | codex   | /clear    |
       | cursor  | /new-chat |
+      | grok    | /new      |
 
   # ── A harness with no honest fresh-context command fails loud ──
 
@@ -1175,7 +1255,7 @@ Feature: unit lifecycle — warm peer session lifecycle over a multiplexer
     And nothing is sent to any pane
 
   Scenario: clear errors on an unmapped harness rather than guessing a command
-    Given a registered peer with harness grok and a live session pane
+    Given a registered peer with harness mercury and a live session pane
     When a caller runs unit clear <ref>
     Then it throws naming the reset map
     And nothing is sent to any pane

@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { basename, resolve } from 'node:path'
+import { detectHarness as agentkitDetectHarness } from 'cyber-agentkit'
 import {
 	currentPane,
 	type Exec,
@@ -285,6 +286,39 @@ export interface IdContext {
 	 * (`selfInvocation`). `unit spawn` puts a `cyberlegion` shim over it on the new session's PATH,
 	 * so a unit reports through the install that spawned it. Absent, spawn writes no shim. */
 	self?: string[]
+	/** Test override for whether the `grok` executable resolves on PATH. Absent, an injected `exec`
+	 * is treated as the git/mux seam (grok does not resolve); the CLI, with no injected exec, probes
+	 * with `which grok`. */
+	grokResolves?: boolean
+}
+
+/** Whether the `grok` executable resolves on PATH — the switch that makes grok a harness and
+ * cursor its deprecated alias. An injected `exec` is the git/mux seam, not PATH: tests set
+ * `grokResolves`, and the CLI (no injected exec) probes with `which`. */
+export function grokExecutableResolves(ctx: Pick<IdContext, 'exec' | 'grokResolves'>): boolean {
+	if (ctx.grokResolves !== undefined) return ctx.grokResolves
+	if (ctx.exec) return false
+	return Boolean(realExec('which', ['grok'])?.trim())
+}
+
+/** The harness names this machine accepts, in the order error messages name them. */
+export function allowedHarnessNames(grok: boolean, sep = ' | '): string {
+	return grok ? `claude${sep}cursor${sep}grok${sep}codex` : `claude${sep}cursor${sep}codex`
+}
+
+export type HarnessDetection = { harness: Harness; cursorAlias: boolean }
+
+/** Map an explicit harness name: grok is unrecognized until its executable resolves, and cursor
+ * becomes the grok alias when it does. */
+export function resolveHarnessName(name: string, grok: boolean): HarnessDetection {
+	if (name === 'claude' || name === 'codex') return { harness: name, cursorAlias: false }
+	if (name === 'grok') {
+		if (!grok) throw new Error(`unknown --harness "${name}" (expected ${allowedHarnessNames(false)})`)
+		return { harness: 'grok', cursorAlias: false }
+	}
+	if (name === 'cursor')
+		return grok ? { harness: 'grok', cursorAlias: true } : { harness: 'cursor', cursorAlias: false }
+	throw new Error(`unknown --harness "${name}" (expected ${allowedHarnessNames(grok)})`)
 }
 
 const nowIso = (ctx: IdContext) => new Date(ctx.now?.() ?? Date.now()).toISOString()
@@ -305,23 +339,63 @@ export function listAgents(store: Store): AgentRecord[] {
 	return store.listAgents()
 }
 
-/** Detect the harness: explicit wins, then env probes, then the tmux pane command. */
-export function detectHarness(explicit: string | undefined, ctx: IdContext): Harness | undefined {
-	if (explicit) {
-		if (explicit === 'claude' || explicit === 'cursor' || explicit === 'codex') return explicit
-		throw new Error(`unknown --harness "${explicit}" (expected claude | cursor | codex)`)
-	}
+/** Whether the env carries the Grok Build session signal, as cyber-agentkit's `detectHarness` reads it
+ * (`GROK_AGENT=1`). Any other `GROK*` key, such as an exported `GROK_BUILD_API_KEY`, is not a signal. */
+function grokBuildSession(env: NodeJS.ProcessEnv): boolean {
+	return agentkitDetectHarness({ env }).candidates.includes('grok')
+}
+
+/** Detect the harness: explicit wins, then env probes, then the tmux pane command. Writes nothing;
+ * the returned `cursorAlias` is for the caller to speak. */
+export function detectHarnessResult(explicit: string | undefined, ctx: IdContext): HarnessDetection | undefined {
+	const grok = grokExecutableResolves(ctx)
+	if (explicit) return resolveHarnessName(explicit, grok)
 	const env = ctx.env ?? process.env
-	if (env.CLAUDECODE || env.CLAUDE_CODE_ENTRYPOINT) return 'claude'
-	if (Object.keys(env).some((k) => k.startsWith('CURSOR'))) return 'cursor'
-	if (Object.keys(env).some((k) => k.startsWith('CODEX'))) return 'codex'
+	if (env.CLAUDECODE || env.CLAUDE_CODE_ENTRYPOINT) return { harness: 'claude', cursorAlias: false }
+	if (grok && grokBuildSession(env)) return { harness: 'grok', cursorAlias: false }
+	if (Object.keys(env).some((k) => k.startsWith('CURSOR'))) {
+		return grok ? { harness: 'grok', cursorAlias: true } : { harness: 'cursor', cursorAlias: false }
+	}
+	if (Object.keys(env).some((k) => k.startsWith('CODEX'))) return { harness: 'codex', cursorAlias: false }
 	const pane = env.TMUX_PANE
 	if (pane) {
 		const cmd = (ctx.exec ?? realExec)('tmux', ['display-message', '-p', '-t', pane, '#{pane_current_command}'])
-		if (cmd?.includes('cursor')) return 'cursor'
-		if (cmd?.includes('codex')) return 'codex'
-		if (cmd?.includes('claude')) return 'claude'
+		return fromPaneCommand(cmd, grok)
 	}
+	return undefined
+}
+
+/** Detect the harness to store — the alias flag is on `detectHarnessResult`. */
+export function detectHarness(explicit: string | undefined, ctx: IdContext): Harness | undefined {
+	return detectHarnessResult(explicit, ctx)?.harness
+}
+
+function paneCommandName(cmd: string): string {
+	return (
+		cmd
+			.trim()
+			.split(/[\s/\\]/)
+			.filter(Boolean)
+			.pop() ?? ''
+	)
+}
+
+/** Map a pane's running command (or a herdr `agent` string) the same way detection does. */
+function fromPaneCommand(cmd: string | null | undefined, grok: boolean): HarnessDetection | undefined {
+	if (!cmd) return undefined
+	const name = paneCommandName(cmd)
+	if (name === 'cursor-agent' || name.includes('cursor-agent')) {
+		return grok ? { harness: 'grok', cursorAlias: true } : { harness: 'cursor', cursorAlias: false }
+	}
+	if (name === 'grok') return grok ? { harness: 'grok', cursorAlias: false } : undefined
+	if (name === 'agent') {
+		return grok ? { harness: 'grok', cursorAlias: false } : { harness: 'cursor', cursorAlias: false }
+	}
+	if (name.includes('cursor')) {
+		return grok ? { harness: 'grok', cursorAlias: true } : { harness: 'cursor', cursorAlias: false }
+	}
+	if (name.includes('codex')) return { harness: 'codex', cursorAlias: false }
+	if (name.includes('claude')) return { harness: 'claude', cursorAlias: false }
 	return undefined
 }
 
@@ -423,13 +497,19 @@ export function register(ctx: IdContext, input: RegisterInput): AgentRecord {
  * (#284) — refreshes that unit and moves its pane pointer here; only a session nothing identifies
  * mints one.
  */
-export function registerSelf(ctx: IdContext, input: RegisterInput): { rec: AgentRecord; minted: boolean } {
+export function registerSelf(
+	ctx: IdContext,
+	input: RegisterInput,
+): { rec: AgentRecord; minted: boolean; cursorAlias: boolean } {
 	ctx.store.ensureMarker()
 	const env = ctx.env ?? process.env
-	const harness = detectHarness(input.harness, ctx)
-	if (!harness) {
-		throw new Error('could not detect harness — pass --harness claude|cursor|codex')
+	const detected = detectHarnessResult(input.harness, ctx)
+	if (!detected) {
+		throw new Error(
+			`could not detect harness — pass --harness ${allowedHarnessNames(grokExecutableResolves(ctx), '|')}`,
+		)
 	}
+	const { harness, cursorAlias } = detected
 	const self = resolveSelf(ctx)
 	const existingId = self.id
 	const existing = existingId ? loadAgent(ctx.store, existingId) : undefined
@@ -459,7 +539,7 @@ export function registerSelf(ctx: IdContext, input: RegisterInput): { rec: Agent
 	const oldPane = existing?.pane?.id
 	if (oldPane && oldPane !== cur?.pane && ctx.store.resolvePaneId(oldPane) === id) ctx.store.removePaneIndex(oldPane)
 	if (cur) ctx.store.putPaneIndex(cur.pane, id)
-	return { rec, minted: !existingId }
+	return { rec, minted: !existingId, cursorAlias }
 }
 
 /** Build the record's pane locator. `window` is tmux-only; `server` and `session` name where the
@@ -961,14 +1041,10 @@ export function sessionLive(ctx: IdContext, rec: AgentRecord): boolean {
  * backend primitive so a herdr pane is never probed with a tmux query, and vice versa. */
 const PANE_ADAPTERS = { tmux: tmuxMuxAdapter, herdr: herdrMuxAdapter } as const
 
-/** Map a backend-reported agent string to a known harness — substring-matched like the tmux
- * pane-command probe in `detectHarness`; anything else is unclassifiable. */
-function harnessFromAgent(agent: string | undefined): Harness | undefined {
-	if (!agent) return undefined
-	if (agent.includes('cursor')) return 'cursor'
-	if (agent.includes('codex')) return 'codex'
-	if (agent.includes('claude')) return 'claude'
-	return undefined
+/** Map a backend-reported agent string to a known harness — the same pane-command rules as
+ * `detectHarness`; anything else is unclassifiable. */
+function harnessFromAgent(agent: string | undefined, grok: boolean): HarnessDetection | undefined {
+	return fromPaneCommand(agent, grok)
 }
 
 /**
@@ -980,19 +1056,23 @@ function harnessFromAgent(agent: string | undefined): Harness | undefined {
  * via the pane pointer, never reconcile's. tmux panes carry no harness signal, so only herdr panes
  * are adoptable today.
  */
-function adopt(ctx: IdContext, panes: LivePane[]): AgentRecord[] {
+function adopt(ctx: IdContext, panes: LivePane[]): { recs: AgentRecord[]; cursorAlias: boolean } {
 	const agents = listAgents(ctx.store)
 	const adopted: AgentRecord[] = []
+	let cursorAlias = false
+	const grok = grokExecutableResolves(ctx)
 	for (const pane of panes) {
 		// PANE_ADAPTERS only ever calls listPanes on the tmux/herdr adapters, so pane.mux is always one
 		// of those two at runtime — narrowed explicitly since cyber-mux's LivePane.mux also spans
 		// wezterm/zellij and AgentRecord.pane.mux must never widen to carry them (mux.feature).
 		if (pane.mux !== 'tmux' && pane.mux !== 'herdr') continue
-		const harness = harnessFromAgent(pane.harness)
-		if (!harness) continue
+		const detected = harnessFromAgent(pane.harness, grok)
+		if (!detected) continue
+		const { harness } = detected
 		const boundId = ctx.store.resolvePaneId(pane.id)
 		if (boundId && loadAgent(ctx.store, boundId)) continue
 		if (agents.some((a) => a.pane?.mux === pane.mux && a.pane.id === pane.id)) continue
+		cursorAlias ||= detected.cursorAlias
 		const id = randomId()
 		const ts = nowIso(ctx)
 		const rec: AgentRecord = {
@@ -1009,7 +1089,7 @@ function adopt(ctx: IdContext, panes: LivePane[]): AgentRecord[] {
 		ctx.store.putPaneIndex(pane.id, id)
 		adopted.push(rec)
 	}
-	return adopted
+	return { recs: adopted, cursorAlias }
 }
 
 /**
@@ -1020,7 +1100,7 @@ function adopt(ctx: IdContext, panes: LivePane[]): AgentRecord[] {
  * enumerate, so it culls nothing. With `adopt` set (the `who --reconcile` path — `prune` stays
  * cull-only), the same live set also feeds adoption of unbound harness-bearing panes.
  */
-export function reconcile(ctx: IdContext, opts?: { adopt?: boolean }): AgentRecord[] {
+export function reconcile(ctx: IdContext, opts?: { adopt?: boolean; onDeprecatedCursor?: () => void }): AgentRecord[] {
 	const exec = ctx.exec ?? realExec
 	const env = ctx.env ?? process.env
 	const cur = storablePane(env)
@@ -1046,7 +1126,11 @@ export function reconcile(ctx: IdContext, opts?: { adopt?: boolean }): AgentReco
 			changed.push(rec)
 		}
 	}
-	if (opts?.adopt) changed.push(...adopt(ctx, panes))
+	if (opts?.adopt) {
+		const { recs, cursorAlias } = adopt(ctx, panes)
+		changed.push(...recs)
+		if (cursorAlias) opts.onDeprecatedCursor?.()
+	}
 	return changed
 }
 

@@ -67,9 +67,30 @@ Feature: agent — resolve reusable agent definitions
     Then harness, warm, and interactive are all undefined on the result
 
   Scenario: an unknown harness tag fails resolution naming the tag and the valid harnesses
-    Given a def file with "harness: claud" in its frontmatter
+    Given the grok executable does not resolve on PATH
+    And a def file with "harness: claud" in its frontmatter
     When the def is resolved
     Then it throws an error naming "claud" and the valid harnesses claude, cursor, and codex
+    And it returns no AgentDef, so no launch command is ever built from the tag
+
+  Scenario: an unknown harness tag names grok among the valid harnesses when the grok executable resolves
+    Given the grok executable resolves on PATH
+    And a def file with "harness: claud" in its frontmatter
+    When the def is resolved
+    Then it throws an error naming "claud" and the valid harnesses claude, cursor, grok, and codex
+    And it returns no AgentDef, so no launch command is ever built from the tag
+
+  Scenario: a grok harness tag resolves when the grok executable resolves
+    Given the grok executable resolves on PATH
+    And a def file with "harness: grok" in its frontmatter
+    When the def is resolved
+    Then resolution succeeds and harness is grok
+
+  Scenario: a grok harness tag is rejected when the grok executable does not resolve
+    Given the grok executable does not resolve on PATH
+    And a def file with "harness: grok" in its frontmatter
+    When the def is resolved
+    Then it throws an error naming "grok" and the valid harnesses claude, cursor, and codex
     And it returns no AgentDef, so no launch command is ever built from the tag
 
   # ── A def missing model is not an error ──
@@ -82,7 +103,8 @@ Feature: agent — resolve reusable agent definitions
   # ── realizeLaunch applies model + instructions per harness ──
 
   Scenario Outline: realizeLaunch maps a harness tag to its own launch binary
-    Given a resolved def with harness "<harness>"
+    Given the grok executable does not resolve on PATH
+    And a resolved def with harness "<harness>"
     When realizeLaunch runs
     Then the command starts with the "<harness>" launch binary
 
@@ -91,6 +113,17 @@ Feature: agent — resolve reusable agent definitions
       | claude  | claude       |
       | cursor  | cursor-agent |
       | codex   | codex        |
+
+  Scenario Outline: realizeLaunch maps grok and the cursor alias to the grok binary when the grok executable resolves
+    Given the grok executable resolves on PATH
+    And a resolved def with harness "<harness>"
+    When realizeLaunch runs
+    Then the command starts with grok
+
+    Examples:
+      | harness |
+      | grok    |
+      | cursor  |
 
   Scenario: realizeLaunch defaults to claude when neither the def nor an override sets a harness
     Given a resolved def with no harness tag and no harness override
@@ -141,21 +174,24 @@ Feature: agent — resolve reusable agent definitions
   # the listed flat id, and the listing comes from a caller-supplied lister, never a live probe here.
 
   Scenario: a cursor effort launches the flat model id cursor lists for that model and level
-    Given a resolved def with harness "cursor", model "claude-opus-5" and effort "high"
+    Given the grok executable does not resolve on PATH
+    And a resolved def with harness "cursor", model "claude-opus-5" and effort "high"
     And a cursor model lister whose ids include "claude-opus-5-high"
     When realizeLaunch runs with that lister
     Then the command contains --model 'claude-opus-5-high' and no "[" text
     And the realized launch reports model "claude-opus-5-high" and effort "high"
 
   Scenario: a cursor model that already names the effort level launches as it is
-    Given a resolved def with harness "cursor", model "claude-opus-5-high" and effort "high"
+    Given the grok executable does not resolve on PATH
+    And a resolved def with harness "cursor", model "claude-opus-5-high" and effort "high"
     And a cursor model lister whose ids include "claude-opus-5-high" and not "claude-opus-5-high-high"
     When realizeLaunch runs with that lister
     Then the command contains --model 'claude-opus-5-high'
     And the realized launch reports effort "high" with no effort not applied
 
   Scenario Outline: a cursor effort with no listed flat id launches the model without the effort and reports it not applied
-    Given a resolved def with harness "cursor", model "<model>" and effort "high"
+    Given the grok executable does not resolve on PATH
+    And a resolved def with harness "cursor", model "<model>" and effort "high"
     And a cursor model lister whose ids <listing>
     When realizeLaunch runs with that lister
     Then the command contains --model '<model>' and no "effort=" text
@@ -168,7 +204,8 @@ Feature: agent — resolve reusable agent definitions
       | claude-opus-4-8[context=1m] | include "claude-opus-4-8-high"            |
 
   Scenario Outline: realizeLaunch consults the cursor model lister only for a cursor launch with both a model and an effort
-    Given a resolved def with harness "<harness>", model "<model>" and effort "<effort>"
+    Given the grok executable does not resolve on PATH
+    And a resolved def with harness "<harness>", model "<model>" and effort "<effort>"
     And a cursor model lister that records each call
     When realizeLaunch runs with that lister
     Then the lister was called <calls> times
@@ -181,7 +218,8 @@ Feature: agent — resolve reusable agent definitions
       | claude  | sonnet        | high   | 0     |
 
   Scenario: a cursor effort with no model launches at the harness default and reports the effort not applied
-    Given a resolved def whose frontmatter carries exactly two tags, harness "cursor" and effort "high"
+    Given the grok executable does not resolve on PATH
+    And a resolved def whose frontmatter carries exactly two tags, harness "cursor" and effort "high"
     When realizeLaunch runs with no overrides
     Then it returns a launch command rather than throwing
     And the command contains no "--model" and no "effort=" text
@@ -226,13 +264,15 @@ Feature: agent — resolve reusable agent definitions
       | codex   |
 
   Scenario: a cursor def's instructions are handed to the brief, not the launch command
-    Given a resolved def with harness "cursor", model "gpt-5" and instructions "Reply only in haiku."
+    Given the grok executable does not resolve on PATH
+    And a resolved def with harness "cursor", model "gpt-5" and instructions "Reply only in haiku."
     When realizeLaunch runs with no overrides
     Then the command is exactly "cursor-agent --model 'gpt-5'"
     And the realized launch hands "Reply only in haiku." to the brief as the def's instructions
 
   Scenario: a cursor def with an empty instructions body hands nothing to the brief
-    Given a resolved def with harness "cursor", model "gpt-5" and an empty instructions body
+    Given the grok executable does not resolve on PATH
+    And a resolved def with harness "cursor", model "gpt-5" and an empty instructions body
     When realizeLaunch runs with no overrides
     Then the command is exactly "cursor-agent --model 'gpt-5'"
     And the realized launch hands no instructions to the brief
@@ -247,8 +287,55 @@ Feature: agent — resolve reusable agent definitions
       | claude  |
       | codex   |
 
+  Scenario: a grok effort is an effort flag and does not consult the cursor model lister
+    Given the grok executable resolves on PATH
+    And a resolved def with harness "grok", model "gpt-5" and effort "high"
+    And a cursor model lister that records each call
+    When realizeLaunch runs with that lister
+    Then the command starts with grok and contains --model 'gpt-5' and --effort 'high'
+    And the lister was called 0 times
+    And the realized launch reports model "gpt-5" and effort "high"
+
+  Scenario: a cursor def's effort is a grok effort flag when the grok executable resolves
+    Given the grok executable resolves on PATH
+    And a resolved def with harness "cursor", model "gpt-5" and effort "high"
+    And a cursor model lister that records each call
+    When realizeLaunch runs with that lister
+    Then the command starts with grok and contains --model 'gpt-5' and --effort 'high'
+    And the lister was called 0 times
+
+  Scenario: a cursor effort with no model is a grok effort flag when the grok executable resolves
+    Given the grok executable resolves on PATH
+    And a resolved def whose frontmatter carries exactly two tags, harness "cursor" and effort "high"
+    When realizeLaunch runs with no overrides
+    Then the command starts with grok and contains --effort 'high' and no "--model"
+    And the realized launch reports effort "high" with no effort not applied
+
+  Scenario: a grok def's instructions are rules and never reach the brief
+    Given the grok executable resolves on PATH
+    And a resolved def with harness "grok" and instructions "Reply only in haiku."
+    When realizeLaunch runs with no overrides
+    Then the command starts with grok and contains --rules 'Reply only in haiku.'
+    And the realized launch hands no instructions to the brief
+
+  Scenario: a cursor def's instructions are rules on grok when the grok executable resolves
+    Given the grok executable resolves on PATH
+    And a resolved def with harness "cursor", model "gpt-5" and instructions "Reply only in haiku."
+    When realizeLaunch runs with no overrides
+    Then the command starts with grok and contains --model 'gpt-5' and --rules 'Reply only in haiku.'
+    And the realized launch hands no instructions to the brief
+
+  Scenario: an override to cursor is a grok launch when the grok executable resolves
+    Given the grok executable resolves on PATH
+    And a resolved def with harness "claude" and instructions "Reply only in haiku."
+    When realizeLaunch runs with an override harness "cursor"
+    Then the command starts with grok and contains --rules 'Reply only in haiku.'
+    And the command contains no "--append-system-prompt" text
+    And the realized launch hands no instructions to the brief
+
   Scenario: an override to cursor moves a claude def's instructions from the command to the brief
-    Given a resolved def with harness "claude" and instructions "Reply only in haiku."
+    Given the grok executable does not resolve on PATH
+    And a resolved def with harness "claude" and instructions "Reply only in haiku."
     When realizeLaunch runs with an override harness "cursor"
     Then the command contains no "--append-system-prompt" text
     And the realized launch hands "Reply only in haiku." to the brief as the def's instructions

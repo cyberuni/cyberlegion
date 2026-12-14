@@ -1,8 +1,8 @@
 import { existsSync, realpathSync, statSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { resolveAgentDef } from './agentdef/resolve.ts'
-import type { Exec } from './identity.ts'
-import { LAUNCH_MAP, primaryRootOf } from './session.ts'
+import { allowedHarnessNames, type Exec, grokExecutableResolves, resolveHarnessName } from './identity.ts'
+import { primaryRootOf } from './session.ts'
 import type { Harness, StandingHome } from './store/store.ts'
 
 /** The home flags `unit register` takes, as Commander hands them over. */
@@ -28,7 +28,11 @@ export interface HomeFlags {
  * `--harness` is a home flag only on a standing registration; a plain `unit register` takes it for
  * the session itself.
  */
-export function resolveHomeFlags(exec: Exec, flags: HomeFlags): StandingHome | null | undefined {
+export function resolveHomeFlags(
+	exec: Exec,
+	flags: HomeFlags,
+	grokResolves?: boolean,
+): StandingHome | null | undefined {
 	const homeFlag = flags.home !== undefined || flags.clearHome === true || flags.agent !== undefined
 	if (homeFlag && !(flags.standing && flags.handle)) {
 		throw new Error('a home belongs only to a named standing owner — pass --standing --handle <name>')
@@ -50,10 +54,12 @@ export function resolveHomeFlags(exec: Exec, flags: HomeFlags): StandingHome | n
 	}
 	let launch: { agent: string } | { harness: Harness }
 	if (flags.harness !== undefined) {
-		if (!(flags.harness in LAUNCH_MAP)) {
-			throw new Error(`unrecognized --harness "${flags.harness}" (${Object.keys(LAUNCH_MAP).join(' | ')})`)
+		const grok = grokExecutableResolves({ exec, grokResolves })
+		try {
+			launch = { harness: resolveHarnessName(flags.harness, grok).harness }
+		} catch {
+			throw new Error(`unrecognized --harness "${flags.harness}" (${allowedHarnessNames(grok)})`)
 		}
-		launch = { harness: flags.harness as Harness }
 	} else {
 		const agent = flags.agent as string
 		try {

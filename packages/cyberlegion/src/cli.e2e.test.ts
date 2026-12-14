@@ -32,6 +32,13 @@ const MUX_ENV_KEYS = [
 	'CYBERLEGION_MUX',
 	'CYBERLEGION_MUX_PANE',
 ]
+function pathWithoutGrok(path: string): string {
+	return path
+		.split(':')
+		.filter((dir) => dir && !existsSync(join(dir, 'grok')))
+		.join(':')
+}
+
 function baseEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
 	const merged = { ...process.env, ...env }
 	for (const k of MUX_ENV_KEYS) if (!(k in env)) delete merged[k]
@@ -39,6 +46,7 @@ function baseEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
 	// PRESENCE for the cursor/codex families (`Object.keys(env).some(k => k.startsWith('CODEX'))`),
 	// so setting one to '' still detects a harness — only deletion clears the signal.
 	for (const [k, v] of Object.entries(env)) if (v === undefined) delete merged[k]
+	if (env.PATH === undefined) merged.PATH = pathWithoutGrok(merged.PATH ?? '')
 	return merged
 }
 
@@ -48,7 +56,7 @@ function baseEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
 function withoutHarnessSignals(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
 	const cleared: NodeJS.ProcessEnv = { ...env, CLAUDECODE: undefined, CLAUDE_CODE_ENTRYPOINT: undefined }
 	for (const k of Object.keys(process.env)) {
-		if (k.startsWith('CURSOR') || k.startsWith('CODEX')) cleared[k] = undefined
+		if (k.startsWith('CURSOR') || k.startsWith('CODEX') || k.startsWith('GROK')) cleared[k] = undefined
 	}
 	return cleared
 }
@@ -1402,5 +1410,83 @@ describe('spec:cyberlegion/unit/runtime — CLI mail hook records the conversati
 		})
 		const bob = new FileStore(space).listAgents().find((a) => a.handle === 'bob')
 		expect(bob?.conversation).toBe('c-7')
+	})
+})
+
+// spec: unit/registry/registry.feature — the grok harness. `grok` resolves on PATH only when the
+// scenario's Given says so: `baseEnv` strips every directory holding a `grok`, and `withGrok` puts a
+// stub one back. The deprecation line goes to stderr (`nextStep`), never stdout.
+function withGrok(): NodeJS.ProcessEnv {
+	const bin = mkdtempSync(join(tmpdir(), 'cl-e2e-grok-'))
+	writeFileSync(join(bin, 'grok'), '#!/bin/sh\nexit 0\n', { mode: 0o755 })
+	return { PATH: `${bin}:${process.env.PATH ?? ''}` }
+}
+
+describe('spec:cyberlegion/unit/registry — grok replaces the cursor harness', () => {
+	const register = (harness: string, env: NodeJS.ProcessEnv) =>
+		legionOut(['unit', 'register', '--harness', harness, '--handle', 'bob', '--format', 'json'], env)
+
+	it('unit register says cursor is deprecated when detection marks the alias', () => {
+		const res = register('cursor', withGrok())
+		expect(res.status).toBe(0)
+		expect(JSON.parse(res.stdout).harness).toBe('grok')
+		expect(res.stderr).toMatch(/cursor is deprecated/)
+		expect(res.stdout).not.toMatch(/deprecated/)
+	})
+
+	it('unit register stores cursor and does not say cursor is deprecated when the grok executable does not resolve', () => {
+		const res = register('cursor', {})
+		expect(res.status).toBe(0)
+		expect(JSON.parse(res.stdout).harness).toBe('cursor')
+		expect(res.stderr).not.toMatch(/deprecated/)
+	})
+
+	it('unit register does not say cursor is deprecated when detection returns grok without the alias', () => {
+		const res = register('grok', withGrok())
+		expect(res.status).toBe(0)
+		expect(JSON.parse(res.stdout).harness).toBe('grok')
+		expect(res.stderr).not.toMatch(/deprecated/)
+	})
+
+	function standingHome(harness: string, env: NodeJS.ProcessEnv) {
+		const desk = mkdtempSync(join(tmpdir(), 'cl-e2e-desk-'))
+		const res = legionOut(
+			[
+				'unit',
+				'register',
+				'--standing',
+				'--handle',
+				'keeper',
+				'--home',
+				desk,
+				'--harness',
+				harness,
+				'--format',
+				'json',
+			],
+			env,
+		)
+		return { res, desk }
+	}
+
+	it('a home with --harness cursor stores cursor and does not say cursor is deprecated when the grok executable does not resolve', () => {
+		const { res, desk } = standingHome('cursor', {})
+		expect(res.status).toBe(0)
+		expect(JSON.parse(res.stdout).home).toEqual({ dir: desk, harness: 'cursor' })
+		expect(res.stderr).not.toMatch(/deprecated/)
+	})
+
+	it('a home with --harness grok records grok when the grok executable resolves', () => {
+		const { res, desk } = standingHome('grok', withGrok())
+		expect(res.status).toBe(0)
+		expect(JSON.parse(res.stdout).home).toEqual({ dir: desk, harness: 'grok' })
+		expect(res.stderr).not.toMatch(/deprecated/)
+	})
+
+	it('a home with --harness cursor records grok and says cursor is deprecated when the grok executable resolves', () => {
+		const { res, desk } = standingHome('cursor', withGrok())
+		expect(res.status).toBe(0)
+		expect(JSON.parse(res.stdout).home).toEqual({ dir: desk, harness: 'grok' })
+		expect(res.stderr).toMatch(/cursor is deprecated/)
 	})
 })

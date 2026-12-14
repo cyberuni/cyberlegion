@@ -25,9 +25,15 @@ vi.mock('./session.ts', async () => ({
 	readUnit: (...a: unknown[]) => readUnit(...a),
 }))
 const fillConversations = vi.fn()
+const reconcileUnits = vi.fn((..._a: unknown[]): unknown[] => [])
+/** In-process CLI inherits this machine's PATH; the frozen cursor-effort scenarios Given grok is
+ * absent. Tests that need the installed machine opt in. */
+const grokOnPath = vi.fn(() => false)
 vi.mock('./identity.ts', async () => ({
 	...(await vi.importActual<typeof import('./identity.ts')>('./identity.ts')),
 	fillConversations: (...a: unknown[]) => fillConversations(...a),
+	reconcile: (...a: unknown[]) => reconcileUnits(...a),
+	grokExecutableResolves: () => grokOnPath(),
 }))
 const listCursorModels = vi.fn((): string[] => [])
 vi.mock('./cursor-models.ts', () => ({ listCursorModels: () => listCursorModels() }))
@@ -39,6 +45,8 @@ vi.mock('./decommission.ts', async () => ({
 let space: string
 beforeEach(() => {
 	vi.clearAllMocks()
+	grokOnPath.mockReturnValue(false)
+	reconcileUnits.mockImplementation(() => [])
 	space = join(mkdtempSync(join(tmpdir(), 'cl-wires-')), 'hub')
 	spawnAndWake.mockResolvedValue({ agent: { id: 'p1', handle: 'p1' }, pane: '%9', launch: 'claude', rung: true })
 	decommission.mockReturnValue({ id: 'p1', worktreeRemoved: false, paneTornDown: false })
@@ -334,13 +342,49 @@ describe('spec:cyberlegion/unit/lifecycle', () => {
 		expect(warned).toMatch(/cursor/)
 		expect(warned).toMatch(/"high"/)
 		expect(warned).toMatch(/model/)
+		expect(warned).not.toMatch(/deprecated/)
 		expect(printed(log)).toContain('effort: high (not applied)')
+	}
+
+	/** Run the REAL `spawn` behind the mocked `spawnAndWake`, over a fake tmux, and return the launch
+	 * line it typed into the new pane: the binary is whatever the source composed, not a test-side copy. */
+	async function typedLaunch(
+		args: string[],
+	): Promise<{ typed: string; agent: { id: string; harness?: string } | undefined }> {
+		const actual = await vi.importActual<typeof import('./session.ts')>('./session.ts')
+		const primary = mkdtempSync(join(tmpdir(), 'cl-wires-primary-'))
+		const cwd = mkdtempSync(join(tmpdir(), 'cl-wires-cwd-'))
+		const typed: string[] = []
+		const exec = (cmd: string, a: readonly string[]): string | null => {
+			if (cmd === 'git') return a.includes('--git-common-dir') ? `${primary}/.git` : null
+			const verb = a[0] === '-u' ? a[1] : a[0]
+			if (verb === 'split-window' || verb === 'new-window') return '%9\t@1'
+			if (verb === 'send-keys' && a.includes('-l')) typed.push(a.at(-1) ?? '')
+			return null
+		}
+		let recorded: { id: string; harness?: string } | undefined
+		spawnAndWake.mockImplementation(async (ctx: Parameters<typeof actual.spawn>[0], input: object) => {
+			const res = await actual.spawn({ ...ctx, exec, env: { TMUX: 't' } }, {
+				...input,
+				cwd,
+				at: 'pane:right',
+			} as Parameters<typeof actual.spawn>[1])
+			recorded = res.agent
+			return { ...res, rung: true }
+		})
+		await cli(['unit', 'spawn', ...args])
+		return { typed: typed.at(-1) ?? '', agent: recorded }
+	}
+
+	function warned(err: ReturnType<typeof captureStdout>): string {
+		return err.mock.calls.map((c) => String(c[0])).join('\n')
 	}
 
 	it('--effort on a cursor spawn with no model launches at the harness default and says the effort was not applied', async () => {
 		const log = captureStdout()
 		const err = vi.spyOn(console, 'error').mockImplementation(() => {})
 		await cli(['unit', 'spawn', '--harness', 'cursor', '--effort', 'high', '--task', 't'])
+		expect(launched()).toMatch(/^cursor-agent/)
 		expectEffortNotApplied(log, err)
 	})
 
@@ -373,7 +417,109 @@ describe('spec:cyberlegion/unit/lifecycle', () => {
 		expect(warned).toMatch(/cursor/)
 		expect(warned).toMatch(/"high"/)
 		expect(warned).toContain('gpt-5-high')
+		expect(warned).not.toMatch(/deprecated/)
 		expect(printed(log)).toContain('effort: high (not applied)')
+	})
+
+	it('--effort on a grok spawn with no model is a flag on the grok command', async () => {
+		grokOnPath.mockReturnValue(true)
+		const log = captureStdout()
+		const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+		await cli(['unit', 'spawn', '--harness', 'grok', '--effort', 'high', '--task', 't'])
+		expect(launched()).toMatch(/^grok /)
+		expect(launched()).toContain(`--effort 'high'`)
+		expect(launched()).not.toContain('--model')
+		expect(printed(log)).toContain('effort: high')
+		expect(warned(err)).not.toMatch(/not applied/)
+		expect(warned(err)).not.toMatch(/deprecated/)
+	})
+
+	it('--effort on a cursor spawn with no model launches grok with that effort when the grok executable resolves', async () => {
+		grokOnPath.mockReturnValue(true)
+		const log = captureStdout()
+		const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+		await cli(['unit', 'spawn', '--harness', 'cursor', '--effort', 'high', '--task', 't'])
+		expect(launched()).toMatch(/^grok /)
+		expect(launched()).toContain(`--effort 'high'`)
+		expect(printed(log)).toContain('effort: high')
+		expect(warned(err)).toMatch(/cursor is deprecated/)
+		expect(warned(err)).not.toMatch(/not applied/)
+	})
+
+	it('--model and --effort on a grok spawn are flags on the grok command', async () => {
+		grokOnPath.mockReturnValue(true)
+		const log = captureStdout()
+		const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+		await cli(['unit', 'spawn', '--harness', 'grok', '--model', 'gpt-5', '--effort', 'high', '--task', 't'])
+		expect(launched()).toMatch(/^grok /)
+		expect(launched()).toContain(`--model 'gpt-5'`)
+		expect(launched()).toContain(`--effort 'high'`)
+		expect(printed(log)).toContain('model: gpt-5')
+		expect(printed(log)).toContain('effort: high')
+		expect(warned(err)).not.toMatch(/deprecated/)
+	})
+
+	it('--model and --effort on a cursor spawn launch grok with those flags when the grok executable resolves', async () => {
+		grokOnPath.mockReturnValue(true)
+		const log = captureStdout()
+		const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+		await cli(['unit', 'spawn', '--harness', 'cursor', '--model', 'gpt-5', '--effort', 'high', '--task', 't'])
+		expect(launched()).toMatch(/^grok /)
+		expect(launched()).toContain(`--model 'gpt-5'`)
+		expect(launched()).toContain(`--effort 'high'`)
+		expect(printed(log)).toContain('model: gpt-5')
+		expect(printed(log)).toContain('effort: high')
+		expect(warned(err)).toMatch(/cursor is deprecated/)
+	})
+
+	it('unit spawn --harness cursor launches cursor-agent and does not say cursor is deprecated when the grok executable does not resolve', async () => {
+		const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+		const { typed, agent } = await typedLaunch(['--harness', 'cursor', '--task', 't'])
+		expect(agent?.harness).toBe('cursor')
+		expect(typed).toMatch(/ cursor-agent$/)
+		expect(warned(err)).not.toMatch(/deprecated/)
+	})
+
+	it('unit spawn --harness grok launches grok when the grok executable resolves', async () => {
+		grokOnPath.mockReturnValue(true)
+		const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+		const { typed, agent } = await typedLaunch(['--harness', 'grok', '--task', 't'])
+		expect(agent?.harness).toBe('grok')
+		expect(typed).toMatch(/ grok$/)
+		expect(warned(err)).not.toMatch(/deprecated/)
+	})
+
+	it("a grok --agent spawn passes the def's instructions as rules and leaves the brief as the task", async () => {
+		grokOnPath.mockReturnValue(true)
+		const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+		await withDef('harness: grok', 'log every soil reading in metric', async () => {
+			const { typed, agent } = await typedLaunch(['--agent', 'gardener', '--task', 'sample the west plots'])
+			expect(typed).toMatch(/ grok .*--rules/)
+			expect(typed).toContain('log every soil reading in metric')
+			expect(new FileStore(space).readBrief(agent?.id as string)).toBe('sample the west plots')
+			expect(warned(err)).not.toMatch(/deprecated/)
+		})
+	})
+
+	it('a cursor --agent spawn passes instructions as rules on grok when the grok executable resolves', async () => {
+		grokOnPath.mockReturnValue(true)
+		const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+		await withDef('harness: cursor', 'log every soil reading in metric', async () => {
+			const { typed, agent } = await typedLaunch(['--agent', 'gardener', '--task', 'sample the west plots'])
+			expect(typed).toMatch(/ grok .*--rules/)
+			expect(typed).toContain('log every soil reading in metric')
+			expect(new FileStore(space).readBrief(agent?.id as string)).toBe('sample the west plots')
+			expect(warned(err)).toMatch(/cursor is deprecated/)
+		})
+	})
+
+	it('unit spawn --harness cursor launches grok and says cursor is deprecated when the grok executable resolves', async () => {
+		grokOnPath.mockReturnValue(true)
+		const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+		const { typed, agent } = await typedLaunch(['--harness', 'cursor', '--task', 't'])
+		expect(agent?.harness).toBe('grok')
+		expect(typed).toMatch(/ grok$/)
+		expect(warned(err)).toMatch(/cursor is deprecated/)
 	})
 })
 
@@ -427,6 +573,30 @@ describe('spec:cyberlegion/service/lease — `service start` spawns at most once
 })
 
 describe('spec:cyberlegion/unit/registry CLI wires', () => {
+	// A herdr pane cannot be stood up in-process, so `reconcile` is the seam: the domain test in
+	// identity.test.ts proves it fires `onDeprecatedCursor` for a cursor-agent pane that adopts as grok;
+	// this proves `unit who --reconcile` wires that callback to stderr and never to stdout.
+	it('unit who --reconcile says cursor is deprecated on stderr, not stdout, when reconcile reports the alias', async () => {
+		reconcileUnits.mockImplementation((_ctx, opts) => {
+			;(opts as { onDeprecatedCursor?: () => void }).onDeprecatedCursor?.()
+			return []
+		})
+		const log = captureStdout()
+		const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+		await cli(['unit', 'who', '--reconcile'])
+		expect(reconcileUnits).toHaveBeenCalledTimes(1)
+		expect(err.mock.calls.map((c) => String(c[0])).join('\n')).toMatch(/cursor is deprecated/)
+		expect(printed(log)).not.toMatch(/deprecated/)
+	})
+
+	it('unit who --reconcile says nothing about cursor when reconcile does not report the alias', async () => {
+		const log = captureStdout()
+		const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+		await cli(['unit', 'who', '--reconcile'])
+		expect(err.mock.calls.map((c) => String(c[0])).join('\n')).not.toMatch(/deprecated/)
+		expect(printed(log)).not.toMatch(/deprecated/)
+	})
+
 	it('who fills unit conversations from the multiplexer before listing (#242)', async () => {
 		captureStdout()
 		await cli(['unit', 'who'])

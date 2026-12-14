@@ -427,12 +427,46 @@ Feature: unit registry — register, discover, and prune legion units
     Then it reports codex regardless of the env signal
 
   Scenario: an unrecognized explicit --harness is rejected
-    Given a register call with --harness grok
+    Given the grok executable does not resolve on PATH
+    And a register call with --harness grok
     When harness detection runs
     Then it throws naming the allowed values claude, cursor, codex
 
+  Scenario: an explicit --harness grok records grok when the grok executable resolves
+    Given the grok executable resolves on PATH
+    And a register call with --harness grok
+    When harness detection runs
+    Then it reports grok
+    And it does not mark the input as the cursor alias
+
+  Scenario: an explicit --harness cursor returns grok and marks the cursor alias when the grok executable resolves
+    Given the grok executable resolves on PATH
+    And a register call with --harness cursor
+    When harness detection runs
+    Then it reports grok
+    And it marks the input as the cursor alias
+
+  Scenario: an explicit --harness cursor stays cursor when the grok executable does not resolve
+    Given the grok executable does not resolve on PATH
+    And a register call with --harness cursor
+    When harness detection runs
+    Then it reports cursor
+    And it does not mark the input as the cursor alias
+
+  Scenario Outline: an unknown harness name is rejected
+    Given the grok executable <presence>
+    And a register call with --harness gemini
+    When harness detection runs
+    Then it throws naming the allowed values <allowed>
+
+    Examples:
+      | presence                 | allowed                     |
+      | does not resolve on PATH | claude, cursor, codex       |
+      | resolves on PATH         | claude, cursor, grok, codex |
+
   Scenario Outline: harness-specific env vars are detected absent --harness
-    Given a session with "<var>" set and no --harness
+    Given the grok executable does not resolve on PATH
+    And a session with "<var>" set and no --harness
     When harness detection runs
     Then it reports "<harness>"
 
@@ -442,10 +476,116 @@ Feature: unit registry — register, discover, and prune legion units
       | CURSOR_X  | cursor  |
       | CODEX_X   | codex   |
 
+  Scenario: the Grok Build session signal is not a harness signal when the grok executable does not resolve
+    Given the grok executable does not resolve on PATH
+    And a session with GROK_AGENT=1 set, no other harness signal, and no --harness
+    When harness detection runs
+    Then it reports nothing
+
+  Scenario: the Grok Build session signal records grok when the grok executable resolves
+    Given the grok executable resolves on PATH
+    And a session with GROK_AGENT=1 set and no --harness
+    When harness detection runs
+    Then it reports grok
+    And it does not mark the input as the cursor alias
+
+  Scenario: a CURSOR env var returns grok and marks the cursor alias when the grok executable resolves
+    Given the grok executable resolves on PATH
+    And a session with CURSOR_X set, no Grok Build session signal, and no --harness
+    When harness detection runs
+    Then it reports grok
+    And it marks the input as the cursor alias
+
+  Scenario: the Grok Build session signal wins over a CURSOR env var and does not mark the cursor alias
+    Given the grok executable resolves on PATH
+    And a session with both GROK_AGENT=1 and CURSOR_X set and no --harness
+    When harness detection runs
+    Then it reports grok
+    And it does not mark the input as the cursor alias
+
+  Scenario: a GROK key that is not the Grok Build session signal does not record grok
+    Given the grok executable resolves on PATH
+    And a session with GROK_BUILD_API_KEY and CODEX_X set and no --harness
+    When harness detection runs
+    Then it reports codex
+
   Scenario: absent env signals, the tmux pane's own running command is probed
-    Given a session with $TMUX_PANE set and no harness-specific env vars, whose pane runs cursor-agent
+    Given the grok executable does not resolve on PATH
+    And a session with $TMUX_PANE set and no harness-specific env vars, whose pane runs cursor-agent
     When harness detection runs
     Then it reports cursor
+    And it does not mark the input as the cursor alias
+
+  Scenario: a CURSOR env var returns cursor and does not mark the cursor alias when the grok executable does not resolve
+    Given the grok executable does not resolve on PATH
+    And a session with CURSOR_X set and no --harness
+    When harness detection runs
+    Then it reports cursor
+    And it does not mark the input as the cursor alias
+
+  Scenario: harness detection writes no record and prints no deprecation line
+    Given the grok executable resolves on PATH
+    And an empty registry
+    And a register call with --harness cursor
+    When harness detection runs
+    Then it reports grok and marks the input as the cursor alias
+    And the registry has no record
+    And stderr does not say that cursor is deprecated
+
+  Scenario: a tmux pane running cursor-agent returns grok and marks the cursor alias when the grok executable resolves
+    Given the grok executable resolves on PATH
+    And a session with $TMUX_PANE set and no harness-specific env vars, whose pane runs cursor-agent
+    When harness detection runs
+    Then it reports grok
+    And it marks the input as the cursor alias
+
+  Scenario: a tmux pane running grok records grok when the grok executable resolves
+    Given the grok executable resolves on PATH
+    And a session with $TMUX_PANE set and no harness-specific env vars, whose pane runs grok
+    When harness detection runs
+    Then it reports grok
+    And it does not mark the input as the cursor alias
+
+  Scenario: a tmux pane running grok is not a harness signal when the grok executable does not resolve
+    Given the grok executable does not resolve on PATH
+    And a session with $TMUX_PANE set and no harness-specific env vars, whose pane runs grok
+    When harness detection runs
+    Then it reports nothing
+
+  Scenario: a tmux pane running agent records grok when the grok executable resolves
+    Given the grok executable resolves on PATH
+    And a session with $TMUX_PANE set and no harness-specific env vars, whose pane runs agent
+    When harness detection runs
+    Then it reports grok
+    And it does not mark the input as the cursor alias
+
+  Scenario: a tmux pane running agent records cursor when the grok executable does not resolve
+    Given the grok executable does not resolve on PATH
+    And a session with $TMUX_PANE set and no harness-specific env vars, whose pane runs agent
+    When harness detection runs
+    Then it reports cursor
+    And it does not mark the input as the cursor alias
+
+  Scenario: unit register says cursor is deprecated when detection marks the alias
+    Given the grok executable resolves on PATH
+    And a session running unit register --harness cursor
+    When unit register runs
+    Then the recorded harness is grok
+    And stderr says that cursor is deprecated
+
+  Scenario: unit register stores cursor and does not say cursor is deprecated when the grok executable does not resolve
+    Given the grok executable does not resolve on PATH
+    And a session running unit register --harness cursor
+    When unit register runs
+    Then the recorded harness is cursor
+    And stderr does not say that cursor is deprecated
+
+  Scenario: unit register does not say cursor is deprecated when detection returns grok without the alias
+    Given the grok executable resolves on PATH
+    And a session running unit register --harness grok
+    When unit register runs
+    Then the recorded harness is grok
+    And stderr does not say that cursor is deprecated
 
   Scenario: an undetectable harness requires --harness rather than guessing
     Given a register call with no --harness and no detectable harness signal at all
@@ -780,12 +920,37 @@ Feature: unit registry — register, discover, and prune legion units
     Then it throws that a home needs exactly one of --agent or --harness
     And keeper's home is still /work/keeper-desk with the harness codex
 
+  Scenario: a home with --harness cursor stores cursor and does not say cursor is deprecated when the grok executable does not resolve
+    Given an empty registry
+    And the grok executable does not resolve on PATH
+    And an existing folder /work/keeper-desk
+    When a session runs unit register --standing --handle keeper --home /work/keeper-desk --harness cursor
+    Then keeper's standing record carries the home /work/keeper-desk with the harness cursor
+    And stderr does not say that cursor is deprecated
+
   Scenario: a home with an unrecognized harness is refused
     Given an empty registry
+    And the grok executable does not resolve on PATH
     And an existing folder /work/keeper-desk
     When a session runs unit register --standing --handle keeper --home /work/keeper-desk --harness grok
     Then it throws naming claude, cursor, and codex
     And no standing record exists for keeper
+
+  Scenario: a home with --harness grok records grok when the grok executable resolves
+    Given an empty registry
+    And the grok executable resolves on PATH
+    And an existing folder /work/keeper-desk
+    When a session runs unit register --standing --handle keeper --home /work/keeper-desk --harness grok
+    Then keeper's standing record carries the home /work/keeper-desk with the harness grok
+    And stderr does not say that cursor is deprecated
+
+  Scenario: a home with --harness cursor records grok and says cursor is deprecated when the grok executable resolves
+    Given an empty registry
+    And the grok executable resolves on PATH
+    And an existing folder /work/keeper-desk
+    When a session runs unit register --standing --handle keeper --home /work/keeper-desk --harness cursor
+    Then keeper's standing record carries the home /work/keeper-desk with the harness grok
+    And stderr says that cursor is deprecated
 
   Scenario: a home whose agent definition does not resolve from the folder is refused
     Given an empty registry
@@ -975,6 +1140,47 @@ Feature: unit registry — register, discover, and prune legion units
     Given a session inside a herdr pane and a live herdr pane whose reported agent is gemini
     When it runs unit who --reconcile
     Then no record is minted for that pane
+
+  Scenario: reconcile does not adopt a herdr pane running grok when the grok executable does not resolve
+    Given the grok executable does not resolve on PATH
+    And a session inside a herdr pane and a live herdr pane running grok with no registry record
+    When it runs unit who --reconcile
+    Then no record is minted for that pane
+
+  Scenario: reconcile adopts a herdr pane running grok as grok when the grok executable resolves
+    Given the grok executable resolves on PATH
+    And a session inside a herdr pane and a live herdr pane running grok with no registry record
+    When it runs unit who --reconcile
+    Then a new agent record is minted for that pane with harness grok, status active, and a fresh lastSeen
+    And stderr does not say that cursor is deprecated
+
+  Scenario: reconcile adopts a herdr pane running cursor-agent as grok and says cursor is deprecated when the grok executable resolves
+    Given the grok executable resolves on PATH
+    And a session inside a herdr pane and a live herdr pane running cursor-agent with no registry record
+    When it runs unit who --reconcile
+    Then a new agent record is minted for that pane with harness grok, status active, and a fresh lastSeen
+    And stderr says that cursor is deprecated
+
+  Scenario: reconcile adopts a herdr pane running agent as grok when the grok executable resolves
+    Given the grok executable resolves on PATH
+    And a session inside a herdr pane and a live herdr pane running agent with no registry record
+    When it runs unit who --reconcile
+    Then a new agent record is minted for that pane with harness grok, status active, and a fresh lastSeen
+    And stderr does not say that cursor is deprecated
+
+  Scenario: reconcile adopts a herdr pane running agent as cursor when the grok executable does not resolve
+    Given the grok executable does not resolve on PATH
+    And a session inside a herdr pane and a live herdr pane running agent with no registry record
+    When it runs unit who --reconcile
+    Then a new agent record is minted for that pane with harness cursor, status active, and a fresh lastSeen
+    And stderr does not say that cursor is deprecated
+
+  Scenario: reconcile adopts a herdr pane running cursor-agent as cursor when the grok executable does not resolve
+    Given the grok executable does not resolve on PATH
+    And a session inside a herdr pane and a live herdr pane running cursor-agent with no registry record
+    When it runs unit who --reconcile
+    Then a new agent record is minted for that pane with harness cursor, status active, and a fresh lastSeen
+    And stderr does not say that cursor is deprecated
 
   Scenario: tmux panes are never adopted because tmux exposes no harness signal
     Given a session inside a tmux pane and a live unregistered tmux pane

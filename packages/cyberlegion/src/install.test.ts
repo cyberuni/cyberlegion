@@ -20,7 +20,7 @@ const pathFirst = (event: string, pin?: string) =>
 	`if command -v cyberlegion >/dev/null 2>&1; then cyberlegion mail hook --event ${event}; else npx -y cyberlegion${pin ? `@${pin}` : ''} mail hook --event ${event}; fi`
 
 describe('harnesses whose plugin ships the hook', () => {
-	it.each(['claude', 'codex'] as const)('%s gets no project hook and reports provided by plugin', (harness) => {
+	it.each(['claude', 'codex', 'grok'] as const)('%s gets no project hook and reports provided by plugin', (harness) => {
 		const results = install(harness, dir)
 		expect(results.map((r) => [r.event, r.status])).toEqual([['SessionStart', 'provided by plugin']])
 	})
@@ -28,6 +28,7 @@ describe('harnesses whose plugin ships the hook', () => {
 	it.each([
 		['claude', '.claude/settings.json'],
 		['codex', '.codex/hooks.json'],
+		['grok', '.grok/hooks.json'],
 	] as const)('%s creates no config file when none exists', (harness, file) => {
 		install(harness, dir)
 		expect(existsSync(join(dir, file))).toBe(false)
@@ -124,6 +125,17 @@ describe('harnesses whose plugin ships the hook', () => {
 		const results = install('claude', dir)
 		expect(readCfg('.claude/settings.json').hooks.SessionStart[0].hooks[0].command).toBe(command)
 		expect(results.find((r) => r.event === 'SessionStart')?.status).toBe('provided by plugin')
+	})
+
+	it('init grok removes an earlier cursor project hook and writes no grok project file', () => {
+		writeCfg('.cursor/hooks.json', {
+			version: 1,
+			hooks: { sessionStart: [{ command: pathFirst('SessionStart') }] },
+		})
+		const results = install('grok', dir)
+		expect(existsSync(join(dir, '.grok/hooks.json'))).toBe(false)
+		expect(readCfg('.cursor/hooks.json').hooks.sessionStart).toBeUndefined()
+		expect(results.some((r) => r.status === 'removed project hook' && r.file.endsWith('.cursor/hooks.json'))).toBe(true)
 	})
 
 	it('leaves a hook for another event alone', () => {

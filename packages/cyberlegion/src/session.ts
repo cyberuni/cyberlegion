@@ -10,6 +10,7 @@ import { answerTrustPrompt, type TrustOptions, type TrustOutcome } from './conso
 import {
 	type AgentRecord,
 	type Exec,
+	grokExecutableResolves,
 	type Harness,
 	type IdContext,
 	openedPaneLocator,
@@ -33,6 +34,14 @@ export const LAUNCH_MAP: Record<Harness, string> = {
 	claude: 'claude',
 	cursor: 'cursor-agent',
 	codex: 'codex',
+	grok: 'grok',
+}
+
+/** The launch map a new spawn may name: grok is in it only when the grok executable resolves. */
+export function visibleLaunchMap(grokResolves: boolean): Record<string, string> {
+	if (grokResolves) return LAUNCH_MAP
+	const { grok: _grok, ...rest } = LAUNCH_MAP
+	return rest
 }
 
 /**
@@ -45,6 +54,7 @@ const RESET_MAP: Record<string, string> = {
 	codex: '/clear',
 	copilot: '/clear',
 	cursor: '/new-chat',
+	grok: '/new',
 }
 
 /**
@@ -199,8 +209,9 @@ export async function spawn(ctx: IdContext, input: SpawnInput): Promise<SpawnRes
 	const normalizedEnv = normalizeMuxEnv(env)
 
 	const harness = input.harness as Harness | undefined
-	if (!harness || !(harness in LAUNCH_MAP)) {
-		throw new Error(`spawn needs a --harness in the launch map (${Object.keys(LAUNCH_MAP).join(' | ')})`)
+	const launchMap = visibleLaunchMap(grokExecutableResolves(ctx))
+	if (!harness || !(harness in launchMap)) {
+		throw new Error(`spawn needs a --harness in the launch map (${Object.keys(launchMap).join(' | ')})`)
 	}
 	const brief = resolveBrief(input)
 	if (brief == null) {
@@ -220,7 +231,7 @@ export async function spawn(ctx: IdContext, input: SpawnInput): Promise<SpawnRes
 		: input.repo
 			? await primaryRootOfRepo(exec, input.repo)
 			: await libraryPrimaryRoot({ exec: asyncExec(exec) })
-	const launch = input.command ?? LAUNCH_MAP[harness]
+	const launch = input.command ?? launchMap[harness]
 	// Called only past every refusal, right before a session opens: a refused spawn leaves no shim
 	// behind, and the harness — which boots the moment its pane does — finds it on its first call.
 	const launchLine = (): string => composeLaunchLine(ctx, sessionAdapter.name, id, launch)

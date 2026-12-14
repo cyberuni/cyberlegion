@@ -15,7 +15,9 @@ import {
 	claimPresence,
 	clearPresence,
 	detectHarness,
+	detectHarnessResult,
 	fillConversations,
+	grokExecutableResolves,
 	type Harness,
 	type IdContext,
 	listAgents,
@@ -156,7 +158,7 @@ const unit = program.command('unit').description('legion units — register, dis
 /** The standing-owner branch of `unit register --standing` (folds the old `identity owner`). */
 function runStanding(
 	ctx: IdContext,
-	opts: GlobalOpts & { handle?: string },
+	opts: GlobalOpts & { handle?: string; harness?: string },
 	home: StandingHome | null | undefined,
 ): void {
 	if (!opts.handle) {
@@ -181,6 +183,9 @@ function runStanding(
 		(a) => a.handle === opts.handle && a.kind !== 'standing' && a.status !== 'exited',
 	)
 	const rec = registerStanding(ctx, { handle: opts.handle, home })
+	if (opts.harness === 'cursor' && rec.home && 'harness' in rec.home && rec.home.harness === 'grok') {
+		nextStep('cursor is deprecated')
+	}
 	if (liveClaim) {
 		console.error(`a live session already claims handle "${opts.handle}"`)
 	}
@@ -200,7 +205,10 @@ function runStanding(
 syncsUnits(withGlobals(unit.command('register')))
 	.description('register or refresh this session identity (or --standing: a session-independent owner inbox)')
 	.option('--handle <name>', 'human handle for this agent')
-	.option('--harness <h>', 'claude | cursor | codex (else auto-detected)')
+	.option(
+		'--harness <h>',
+		'claude | cursor | grok | codex (else auto-detected; grok when the grok executable resolves)',
+	)
 	.option('--standing', 'mint a standing, session-independent owner inbox (bare, with no --handle: list them)')
 	.option(
 		'--home <dir>',
@@ -212,7 +220,7 @@ syncsUnits(withGlobals(unit.command('register')))
 		const ctx = ctxOf(opts)
 		let home: StandingHome | null | undefined
 		try {
-			home = resolveHomeFlags(ctx.exec ?? realExec, opts)
+			home = resolveHomeFlags(ctx.exec ?? realExec, opts, grokExecutableResolves(ctx))
 		} catch (err) {
 			fail(err instanceof Error ? err.message : String(err))
 		}
@@ -220,11 +228,12 @@ syncsUnits(withGlobals(unit.command('register')))
 			runStanding(ctx, opts, home)
 			return
 		}
-		const { rec, minted } = registerSelf(ctx, { handle: opts.handle, harness: opts.harness })
+		const { rec, minted, cursorAlias } = registerSelf(ctx, { handle: opts.handle, harness: opts.harness })
 		emit(formatOf(opts), {
 			toon: toonObject({ id: rec.id, handle: rec.handle, harness: rec.harness ?? '-', status: rec.status }),
 			json: rec,
 		})
+		if (cursorAlias) nextStep('cursor is deprecated')
 		// stderr only: a session in a pane that expected to be an existing unit learns it was not found
 		// (#284). Outside any pane nothing can identify a session, so a mint there says nothing new.
 		if (minted && rec.pane) nextStep(`minted new unit ${rec.id} — no unit is registered for this pane or conversation`)
@@ -296,7 +305,7 @@ function runWho(opts: GlobalOpts & { all?: boolean; reconcile?: boolean; sameSer
 		}
 	}
 	touch(ctx)
-	if (opts.reconcile) reconcile(ctx, { adopt: true })
+	if (opts.reconcile) reconcile(ctx, { adopt: true, onDeprecatedCursor: () => nextStep('cursor is deprecated') })
 	fillConversations(ctx)
 	const agents = listAgents(ctx.store).filter((a) => (opts.all || a.status !== 'exited') && here(a))
 	emit(formatOf(opts), {
@@ -382,7 +391,7 @@ function warnEffortNotApplied(spawnInput: ReturnType<typeof spawnCommandInput>):
 /** The launch options `unit spawn` and `service start` share. */
 function withSpawnOptions(cmd: Command): Command {
 	return withGlobals(cmd)
-		.option('--harness <h>', 'claude | cursor | codex (required unless --agent/--agent-file resolves one)')
+		.option('--harness <h>', 'claude | cursor | grok | codex (required unless --agent/--agent-file resolves one)')
 		.option('--agent <name>', 'resolve an agent def (.agents/agents/<name>.md) for harness/model/effort/instructions')
 		.option('--agent-file <path>', 'read an exact agent def file instead of resolving by name')
 		.option('--model <name>', 'model for this launch only (flag > agent def > harness default)')
@@ -444,10 +453,11 @@ function defineSpawn(cmd: Command): Command {
 			touch(ctx)
 			let spawnInput: ReturnType<typeof spawnCommandInput>
 			try {
-				spawnInput = spawnCommandInput(opts, listCursorModels)
+				spawnInput = spawnCommandInput(opts, listCursorModels, grokExecutableResolves(ctx))
 			} catch (err) {
 				fail(err instanceof Error ? err.message : String(err))
 			}
+			if (spawnInput.cursorAlias) nextStep('cursor is deprecated')
 			warnEffortNotApplied(spawnInput)
 			// Spawn AND deliver the first turn — `spawnAndWake` owns both acts so the brief path the
 			// doorbell names is derived from the record spawn just wrote, never assembled here.
@@ -919,7 +929,7 @@ syncsUnits(withSpawnOptions(service.command('start')))
 		touch(ctx)
 		let spawnInput: ReturnType<typeof spawnCommandInput>
 		try {
-			spawnInput = spawnCommandInput(opts, listCursorModels)
+			spawnInput = spawnCommandInput(opts, listCursorModels, grokExecutableResolves(ctx))
 		} catch (err) {
 			fail(err instanceof Error ? err.message : String(err))
 		}
@@ -1248,7 +1258,7 @@ withGlobals(agent.command('list'))
 	.description('list resolvable agent definitions under .agents/agents/')
 	.option('--dir <path>', 'project dir to search from', process.cwd())
 	.action((opts) => {
-		const defs = listAgentDefs({ cwd: opts.dir })
+		const defs = listAgentDefs({ cwd: opts.dir, grokResolves: grokExecutableResolves(ctxOf(opts)) })
 		emit(formatOf(opts), {
 			toon: toonList(
 				'defs',
@@ -1416,7 +1426,7 @@ withGlobals(admin.command('migrate'))
 // -------------------------------------------------------------------------------------------
 withGlobals(program.command('init'))
 	.description('resolve this session harness, set up the Legion surfacing hook, and advise owner binding')
-	.option('--agent <h>', 'claude | cursor | codex (else auto-detected)')
+	.option('--agent <h>', 'claude | cursor | grok | codex (else auto-detected; grok when the grok executable resolves)')
 	.option('--dir <path>', 'project dir to write config into', process.cwd())
 	.option('--pin <version>', 'version the npx fallback of the cursor hook fetches (e.g. the bundled plugin version)')
 	.option('--allow-cli', "add the cyberlegion rules to Claude Code's user permissions.allow (claude only)")
@@ -1432,9 +1442,10 @@ withGlobals(program.command('init'))
 		const ctx = ctxOf(opts)
 		let harness: Harness
 		try {
-			const detected = detectHarness(opts.agent, ctx)
+			const detected = detectHarnessResult(opts.agent, ctx)
 			if (!detected) fail('could not detect harness — pass --agent claude|cursor|codex')
-			harness = detected
+			if (detected.cursorAlias) nextStep('cursor is deprecated')
+			harness = detected.harness
 		} catch (err) {
 			fail(err instanceof Error ? err.message : String(err))
 		}

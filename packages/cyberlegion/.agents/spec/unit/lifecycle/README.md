@@ -187,8 +187,12 @@ cleanly — the deterministic inverse pair:
     so a person can answer the prompt and then `unit nudge` the unit. The trust step runs with
     `--no-wake` too, since a unit stuck at the prompt is no use to a caller that rings it later.
   - **An unmapped harness errors before anything launches** — `--harness` outside the launch map
-    (`claude | cursor | codex`) throws naming the launch map, before any worktree/session is opened
-    and before any unit is registered.
+    throws naming the launch map, before any worktree, session, or unit is opened. Which names are
+    accepted, and when an input is the deprecated cursor alias, is the resolver in `unit/registry`.
+    It returns the harness to store and launch, and whether that input was the alias. Spawn launches
+    the returned harness and, when the alias flag is set, says on stderr that cursor is deprecated.
+    It does not decide the alias again. The launch map is `claude`, `cursor`, `codex`, and `grok`
+    when the `grok` executable resolves on PATH.
   - **No brief source errors** — neither `--task`, `--task -` (stdin), nor `--brief-file` given
     throws asking for a brief; no worktree is created, no session is opened, and no unit is
     registered.
@@ -212,7 +216,7 @@ cleanly — the deterministic inverse pair:
     exactly why the column belongs to the family. Anything beyond this named pair should be assumed
     live until shown otherwise.
     Separately, **backend selection runs first and pre-empts every refusal below it**: outside tmux
-    and herdr, `--harness grok`, a brief-less spawn, all three `--cwd` refusals and the
+    and herdr, an unmapped `--harness`, a brief-less spawn, all three `--cwd` refusals and the
     `--worktree-path` primary-checkout refusal alike report that a session backend is required,
     never their own message — six of the seven, all but the no-harness refusal (`SPH -- no`), which
     the CLI resolves ahead of `SPX`. That refusal belongs to `mux/` (see
@@ -223,27 +227,34 @@ cleanly — the deterministic inverse pair:
   - **--agent/--agent-file realizes a resolved def's launch** — when `--agent <name>` or
     `--agent-file <path>` is given, the resolved def's harness/model/instructions compose the launch
     command in place of the harness's bare default binary; an explicit `--harness` still overrides the
-    def's own harness tag. Cursor is the one harness whose CLI cannot take the def's instructions
-    (`agent/`), so for a cursor def the realized launch hands them to the brief instead: the brief
-    file opens with an `## Agent instructions` heading carrying the def's instructions, then a
-    `## Brief` heading carrying the task. The headings make it visible that the instructions arrive
-    as the peer's first user turn rather than a system prompt. On claude and codex the brief file
-    holds the task alone. With `--no-wake`, a cursor peer sees its instructions only once something
-    has it read the brief. The workspace label still draws its code and subject from the task, never
-    from the prepended instructions heading.
+    def's own harness tag. When the `grok` executable does not resolve, cursor is the one harness
+    whose CLI cannot take the def's instructions (`agent/`), so for a cursor def the realized launch
+    hands them to the brief instead: the brief file opens with an `## Agent instructions` heading
+    carrying the def's instructions, then a `## Brief` heading carrying the task. The headings make
+    it visible that the instructions arrive as the peer's first user turn rather than a system prompt.
+    On claude, codex, and grok the brief file holds the task alone, and grok carries the instructions
+    on the launch as `--rules`. When the `grok` executable resolves, a cursor def is that grok launch:
+    the command starts with `grok`, the instructions are `--rules`, the brief is the task alone, and
+    stderr says that cursor is deprecated. With `--no-wake`, a cursor peer on a machine where grok
+    does not resolve sees its instructions only once something has it read the brief. The workspace
+    label still draws its code and subject from the task, never from the prepended instructions
+    heading.
   - **--model/--effort override one launch** — `--model <name>` and `--effort <level>` set the model
     and effort for this spawn only. Precedence is **flag > agent def > harness default**: a flag beats
     the def's own tag, and a def's tag beats the harness's own default. A flag never writes back to the
     def, which stays the one source of what an agent *is*. The flags also work without a def, on a
     bare `--harness`: they compose a launch from that harness's binary, where a spawn with neither flag
     keeps the harness's unadorned default. `--effort` goes through `agent/`'s per-harness effort
-    control. Cursor carries effort only in a flat model id that `cursor-agent models` lists
-    (`<model>-<level>`), so for a cursor spawn with both a model and an effort `unit spawn` runs
-    `cursor-agent models` and launches the listed id. When no such id is listed, or the listing fails,
-    it **launches the model without the effort**, warns on stderr naming cursor, the effort and the
-    unlisted id, and reports the effort as `<level> (not applied)`. A cursor effort (from `--effort`
-    or the def) with no model from either source likewise **launches at the harness default without
-    the effort**, warns naming the missing model, and reports it not applied — neither case throws.
+    control. When the `grok` executable does not resolve, cursor carries effort only in a flat model
+    id that `cursor-agent models` lists (`<model>-<level>`), so for a cursor spawn with both a model
+    and an effort `unit spawn` runs `cursor-agent models` and launches the listed id. When no such id
+    is listed, or the listing fails, it **launches the model without the effort**, warns on stderr
+    naming cursor, the effort and the unlisted id, and reports the effort as `<level> (not applied)`.
+    A cursor effort (from `--effort` or the def) with no model from either source likewise **launches
+    at the harness default without the effort**, warns naming the missing model, and reports it not
+    applied — neither case throws. When the executable resolves, grok carries `--model` and `--effort`
+    as its own flags, including an effort with no model, and a cursor spawn is that grok launch plus
+    a stderr line saying that cursor is deprecated.
     The spawn output reports the `model` and `effort` it launched with, from whichever source won, and
     `(harness default)` when no source set one — so a caller can check the launch it asked for is the
     launch it got.
@@ -396,7 +407,8 @@ cleanly — the deterministic inverse pair:
   the context goes cold. This is the warm/cold decoupling primitive: warmth is the unit, coldness is
   the context. The command is resolved from a **per-harness reset map** keyed on genuine
   fresh-context semantics, never on the literal word `/clear`: `claude`/`codex`/`copilot` → `/clear`,
-  `cursor` → `/new-chat`. A harness whose apparent clear does **not** truly empty the model context
+  `cursor` → `/new-chat`, `grok` → `/new` (the command grok documents for a fresh conversation; `/clear`
+  is its alias). A harness whose apparent clear does **not** truly empty the model context
   (e.g. `gemini`, where `/clear` wipes only the terminal screen), or any harness absent from the map,
   **fails loud** naming the harness — never a silent no-op and never a false-friend command that
   leaves stale context behind, and so does a record carrying **no harness at all**, which is refused
@@ -409,9 +421,10 @@ cleanly — the deterministic inverse pair:
     `nudge` uses, so a reset fired at a still-booting harness can stage unsent while `clear` reports
     success. That is the *submission* race, a different thing from the best-effort caveat above.
   - **`copilot` is in the reset map but cannot be reached through spawn.** The map is deliberately
-    string-keyed, while `Harness`/the launch map span only `claude | cursor | codex`, so a `copilot`
-    record can only be hand-written or migrated. The suite's per-harness rows therefore cover the
-    three spawnable harnesses; `copilot` carries no row rather than a row nothing can construct.
+    string-keyed, while the launch map spans `claude`, `cursor`, `codex`, and `grok` when its
+    executable resolves, so a `copilot` record can only be hand-written or migrated. The suite's
+    per-harness rows cover the spawnable harnesses, including `grok`; `copilot` carries no row
+    rather than a row nothing can construct.
 
 **Non-goals** — resolving an agent definition and realizing its launch string from `--agent`/
 `--agent-file` (`agent/` owns the def format, lookup and `realizeLaunch`; this node owns only the
@@ -455,12 +468,23 @@ graph TD
   SPA -- no --> SPMF{"--model or --effort given?"}
   SPMF -- no --> SPA2["launch := the harness's own default command, unadorned"]
   SPMF -- yes --> SPA3["compose the launch from --harness with that model/effort (no --harness: nothing to compose, SPH refuses)"]
-  SPA1 --> SPEF{"the effort realizable on the harness? cursor carries it only in a listed model-level id"}
-  SPA3 --> SPEF
+  SPA1 --> SPAL
+  SPA3 --> SPAL
+  SPA2 --> SPAL{"the resolver's result: harness, and whether the input was the cursor alias"}
+  SPAL -- "grok, not the alias" --> SPALG["launch binary := grok; stderr does not say cursor is deprecated"]
+  SPAL -- "grok, the alias" --> SPALC["launch binary := grok; stderr says cursor is deprecated"]
+  SPAL -- "claude, cursor, or codex, and an effort is set" --> SPEF
+  SPAL -- "claude, cursor, or codex, and no effort" --> SPH
+  SPALG --> SPEFG{"an effort is set on a resolved grok launch?"}
+  SPALC --> SPEFG
+  SPEFG -- yes --> SPEFG1["--effort, and --model when one is set, including an effort with no model"]
+  SPEFG -- no --> SPH
+  SPEFG1 --> SPH
+  SPEF{"the effort realizable on the resolved harness? cursor carries it only in a listed model-level id"}
   SPEF -- no --> SPEF1["drop the effort: launch the model (or the harness default) without it, warn on stderr, report effort (not applied)"]
-  SPEF1 --> SPH
   SPEF -- yes --> SPH
-  SPA2 --> SPH{"a harness resolved, from either source?"}
+  SPEF1 --> SPH
+  SPH{"a harness resolved, from either source?"}
   SPH -- no --> SPH1["throw: needs --harness, or --agent/--agent-file resolving one"]
   SPH -- yes --> SPM["ensureMarker — the HUB's own marker, created ahead of every guard below"]
   SPM --> SPX{"a session backend is selectable?"}
@@ -505,7 +529,7 @@ graph TD
   SPBK -- no --> SPL["stamp the worktree's own .agents/cyberlegion marker (a recycle's clean took it)"]
   SPO --> SPN
   SPL --> SPN["register: status active, handle, harness, cwd, worktree and its repository's primary checkout, pane locator (a herdr one with its terminal id), brief path, launch command, spawnedBy when the caller has an id"]
-  SPN --> SPIB{"the realized launch hands the def's instructions to the brief? — cursor only"}
+  SPN --> SPIB{"the realized launch hands the def's instructions to the brief? — cursor only when grok does not resolve"}
   SPIB -- yes --> SPIB1["write the brief FILE: '## Agent instructions' + the instructions, then '## Brief' + the task (the label already read the task alone)"]
   SPIB -- no --> SPIB2["write the brief FILE: the task as given"]
   SPIB1 --> SPR["ring the first turn — the ring graph below"]
@@ -666,7 +690,7 @@ graph TD
   PT3 -- clear --> CR1{"a harness on the record?"}
   CR1 -- no --> CR1X["throw; nothing is sent"]
   CR1 -- yes --> CR2{"the harness is in the reset map?"}
-  CR2 -- yes --> CR2Y["command := /clear, or /new-chat for cursor"]
+  CR2 -- yes --> CR2Y["command := /clear, /new-chat for cursor, or /new for grok"]
   CR2 -- no --> CR3{"a known false friend?"}
   CR3 -- yes --> CR3X["throw naming the harness and its screen-only clear; nothing is sent"]
   CR3 -- no --> CR3N["throw naming the reset map; nothing is sent"]
@@ -736,10 +760,14 @@ column records. They are not gaps.
 | `SPA1` effort override wins | a def with its own effort, plus --effort | `--effort overrides the resolved def's own effort` |
 | `SPA1` → reported launch | a def with its own model and effort, no flag | `a def's own model and effort are reported when no flag overrides them` |
 | `SPA2` → reported launch | a plain --harness spawn, no def, no flag | `a spawn with no model or effort from any source reports the harness default for both` |
-| `SPA3 → SPEF -- no` | a cursor spawn with --effort and no model from any source | `--effort on a cursor spawn with no model launches at the harness default and says the effort was not applied` |
-| `SPA1 → SPEF -- no` | a cursor def with effort and no model from any source | `a cursor def's effort with no model from any source launches at the harness default and says the effort was not applied` |
-| `SPEF -- yes` | a cursor spawn with --effort and --model, the flat id listed | `--effort on a cursor spawn with a model launches the flat model id cursor lists for that level` |
-| `SPA3 → SPEF -- no` | a cursor spawn with --effort and --model, no flat id listed | `--effort on a cursor spawn with a model cursor lists no flat id for launches the model without the effort and warns` |
+| `SPA3 → SPEF -- no` | a cursor spawn with --effort and no model, grok executable does not resolve | `--effort on a cursor spawn with no model launches at the harness default and says the effort was not applied` |
+| `SPA1 → SPEF -- no` | a cursor def with effort and no model, grok executable does not resolve | `a cursor def's effort with no model from any source launches at the harness default and says the effort was not applied` |
+| `SPEF -- yes` | a cursor spawn with --effort and --model, the flat id listed, grok executable does not resolve | `--effort on a cursor spawn with a model launches the flat model id cursor lists for that level` |
+| `SPA3 → SPEF -- no` | a cursor spawn with --effort and --model, no flat id listed, grok executable does not resolve | `--effort on a cursor spawn with a model cursor lists no flat id for launches the model without the effort and warns` |
+| `SPEFG -- yes` | a grok spawn with --effort and no model, resolver returned grok | `--effort on a grok spawn with no model is a flag on the grok command` |
+| `SPEFG -- yes` | a cursor input with --effort and no model, resolver returned grok and the alias | `--effort on a cursor spawn with no model launches grok with that effort when the grok executable resolves` |
+| `SPEFG -- yes` | a grok spawn with --model and --effort, resolver returned grok | `--model and --effort on a grok spawn are flags on the grok command` |
+| `SPEFG -- yes` | a cursor input with --model and --effort, resolver returned grok and the alias | `--model and --effort on a cursor spawn launch grok with those flags when the grok executable resolves` |
 
 ### spawn registers the peer it opened
 
@@ -759,7 +787,9 @@ column records. They are not gaps.
 | `SPN` brief by file, not by command | any spawn carrying a brief | `the resolved brief is written to the peer's brief file, not into the launch command` |
 | `SPC` the stdin branch | --task - with text piped in | `--task - reads the brief from stdin` |
 | `SPC` the file branch | --brief-file naming a file with content | `--brief-file reads the brief from the file it names` |
-| `SPIB -- yes` | a cursor agent def carrying instructions | `a cursor --agent spawn writes the def's instructions in front of the brief under their own heading` |
+| `SPIB -- yes` | a cursor agent def carrying instructions, grok executable does not resolve | `a cursor --agent spawn writes the def's instructions in front of the brief under their own heading` |
+| `SPIB -- no` | a grok agent def carrying instructions, grok executable resolves | `a grok --agent spawn passes the def's instructions as rules and leaves the brief as the task` |
+| `SPIB -- no` | a cursor agent def carrying instructions, grok executable resolves | `a cursor --agent spawn passes instructions as rules on grok when the grok executable resolves` |
 | `SPIB -- no` | a claude agent def carrying instructions | `a claude --agent spawn's brief file holds the task alone` |
 
 ### The spawned session can invoke the CLI that spawned it
@@ -774,7 +804,10 @@ column records. They are not gaps.
 
 | Edge | Path (Given) | Scenario |
 |---|---|---|
-| `SPB -- no` | a harness absent from the launch map | `an unmapped --harness errors without opening a worktree or session` |
+| `SPB -- no` | `--harness grok`, grok executable does not resolve | `an unmapped --harness errors without opening a worktree or session` |
+| `SPAL` | resolver returned cursor, no effort | `unit spawn --harness cursor launches cursor-agent and does not say cursor is deprecated when the grok executable does not resolve` |
+| `SPALG` | resolver returned grok, not the alias | `unit spawn --harness grok launches grok when the grok executable resolves` |
+| `SPALC` | resolver returned grok and the cursor alias | `unit spawn --harness cursor launches grok and says cursor is deprecated when the grok executable resolves` |
 | `SPC -- no` | no --task, --task -, or --brief-file | `spawn with no --task, --task -, or --brief-file errors` |
 
 ### Spawn resolves the default placement by mode
