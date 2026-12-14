@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 import fs, { accessSync, chmodSync, constants, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
-import path, { basename, dirname, isAbsolute, join, posix, resolve, sep, win32 } from "node:path";
+import path, { basename, delimiter, dirname, isAbsolute, join, posix, relative, resolve, sep, win32 } from "node:path";
 import { EventEmitter } from "node:events";
-import childProcess, { execFile, execFileSync } from "node:child_process";
+import childProcess, { execFile, execFileSync, spawnSync } from "node:child_process";
 import process$1 from "node:process";
 import { stripVTControlCharacters } from "node:util";
 import { homedir } from "node:os";
@@ -3872,6 +3872,276 @@ function installedHarnesses({ env = process.env, platform = process.platform } =
 	}
 	const grok = found.find((entry) => entry.harness === "grok");
 	return grok === void 0 ? found : found.filter((entry) => entry.harness !== "cursor" || !sameFile(entry.path, grok.path));
+}
+/**
+* The indentation `.editorconfig` gives a file: `'\t'`, a run of spaces, or `undefined` when no section that matches
+* the file sets one. It reads every `.editorconfig` from the file's folder up to the one marked `root = true`, the
+* nearer file and the later section winning.
+*/
+function editorconfigIndent(path) {
+	const found = [];
+	for (let dir = dirname(path);; dir = dirname(dir)) {
+		const file = join(dir, ".editorconfig");
+		if (existsSync(file)) {
+			const parsed = parseEditorconfig(readFileSync(file, "utf8"));
+			found.unshift({
+				dir,
+				sections: parsed.sections
+			});
+			if (parsed.root) break;
+		}
+		if (dirname(dir) === dir) break;
+	}
+	const properties = {};
+	for (const { dir, sections } of found) {
+		const target = relative(dir, path).split(sep).join("/");
+		for (const section of sections) if (matches(section.pattern, target)) Object.assign(properties, section.properties);
+	}
+	const style = properties["indent_style"];
+	const size = properties["indent_size"];
+	if (style === "tab" || style === void 0 && size === "tab") return "	";
+	const width = Number(size === "tab" ? properties["tab_width"] : size);
+	if (style === "space") return " ".repeat(Number.isInteger(width) && width > 0 ? width : 2);
+	if (style === void 0 && Number.isInteger(width) && width > 0) return " ".repeat(width);
+}
+function parseEditorconfig(text) {
+	let root = false;
+	const sections = [];
+	let current;
+	for (const raw of text.split(/\r?\n/)) {
+		const line = raw.trim();
+		if (!line || line.startsWith("#") || line.startsWith(";")) continue;
+		const header = /^\[(.*)\]$/.exec(line);
+		if (header) {
+			current = {
+				pattern: header[1],
+				properties: {}
+			};
+			sections.push(current);
+			continue;
+		}
+		const pair = /^([^=:]+)[=:](.*)$/.exec(line);
+		if (!pair) continue;
+		const key = pair[1].trim().toLowerCase();
+		const value = pair[2].trim().toLowerCase();
+		if (current) current.properties[key] = value;
+		else if (key === "root") root = value === "true";
+	}
+	return {
+		root,
+		sections
+	};
+}
+/** Whether an EditorConfig section glob matches `target`, a `/`-separated path relative to the `.editorconfig`. */
+function matches(pattern, target) {
+	const anchored = pattern.includes("/");
+	const source = globSource(pattern.replace(/^\//, ""));
+	return new RegExp(anchored ? `^${source}$` : `^(?:.*/)?${source}$`).test(target);
+}
+function globSource(glob) {
+	let out = "";
+	let braces = 0;
+	for (let index = 0; index < glob.length; index++) {
+		const char = glob[index];
+		if (char === "*") {
+			if (glob[index + 1] === "*") {
+				if (glob[index + 2] === "/") {
+					out += "(?:.*/)?";
+					index += 2;
+				} else {
+					out += ".*";
+					index += 1;
+				}
+			} else out += "[^/]*";
+		} else if (char === "?") out += "[^/]";
+		else if (char === "{") {
+			braces++;
+			out += "(?:";
+		} else if (char === "}" && braces) {
+			braces--;
+			out += ")";
+		} else if (char === "," && braces) out += "|";
+		else if (char === "[" && glob.indexOf("]", index) > index) {
+			const end = glob.indexOf("]", index);
+			out += `[${glob.slice(index + 1, end).replace(/^!/, "^").replace(/\\/g, "\\\\")}]`;
+			index = end;
+		} else out += char.replace(/[.+^$()|[\]\\]/g, "\\$&");
+	}
+	return out + ")".repeat(braces);
+}
+const configFiles = [
+	["biome", [
+		"biome.json",
+		"biome.jsonc",
+		".biome.json",
+		".biome.jsonc"
+	]],
+	["prettier", [
+		".prettierrc",
+		".prettierrc.json",
+		".prettierrc.json5",
+		".prettierrc.yaml",
+		".prettierrc.yml",
+		".prettierrc.toml",
+		".prettierrc.js",
+		".prettierrc.cjs",
+		".prettierrc.mjs",
+		".prettierrc.ts",
+		".prettierrc.cts",
+		".prettierrc.mts",
+		"prettier.config.js",
+		"prettier.config.cjs",
+		"prettier.config.mjs",
+		"prettier.config.ts",
+		"prettier.config.cts",
+		"prettier.config.mts"
+	]],
+	["dprint", [
+		"dprint.json",
+		".dprint.json",
+		"dprint.jsonc",
+		".dprint.jsonc"
+	]]
+];
+/**
+* The formatter whose configuration is nearest to `path`, searching its folder and each folder above it up to the
+* repository root (the folder that holds `.git`). In one folder, Biome comes before Prettier and Prettier before dprint.
+* A `package.json` with a `prettier` key counts as a Prettier configuration.
+*/
+function findFormatterConfig(path) {
+	for (let dir = dirname(path);; dir = dirname(dir)) {
+		for (const [formatter, names] of configFiles) {
+			const name = names.find((candidate) => existsSync(join(dir, candidate)));
+			if (name) return {
+				formatter,
+				dir,
+				file: join(dir, name)
+			};
+		}
+		const pkg = join(dir, "package.json");
+		if (existsSync(pkg) && declaresPrettier(pkg)) return {
+			formatter: "prettier",
+			dir,
+			file: pkg
+		};
+		if (existsSync(join(dir, ".git")) || dirname(dir) === dir) return void 0;
+	}
+}
+function declaresPrettier(file) {
+	try {
+		const value = JSON.parse(readFileSync(file, "utf8"));
+		return typeof value === "object" && value !== null && "prettier" in value;
+	} catch {
+		return false;
+	}
+}
+/**
+* Runs the configured formatter on `path` in place, from the folder of its configuration, so it applies that
+* configuration and its exclusions: a file the configuration excludes is left as it is. The formatter is the one in a
+* `node_modules/.bin` folder at or above the configuration, else the one on `PATH`.
+*/
+function formatInPlace(config, path) {
+	const command = findCommand(config.formatter, config.dir);
+	if (!command) return { status: "not-installed" };
+	const target = relative(config.dir, path);
+	const args = config.formatter === "biome" ? [
+		"format",
+		"--write",
+		"--no-errors-on-unmatched",
+		target
+	] : config.formatter === "prettier" ? ["--write", target] : [
+		"fmt",
+		"--allow-no-files",
+		target
+	];
+	const windows = process.platform === "win32";
+	const run = spawnSync(windows ? `"${command}"` : command, windows ? args.map((arg) => `"${arg}"`) : args, {
+		cwd: config.dir,
+		encoding: "utf8",
+		shell: windows,
+		stdio: [
+			"ignore",
+			"pipe",
+			"pipe"
+		],
+		timeout: 6e4
+	});
+	if (run.error) return run.error.code === "ENOENT" ? { status: "not-installed" } : {
+		status: "failed",
+		message: run.error.message
+	};
+	if (run.status === 0) return { status: "formatted" };
+	return {
+		status: "failed",
+		message: firstProblem(`${run.stderr}\n${run.stdout}`) ?? `exit code ${run.status}`
+	};
+}
+function findCommand(formatter, from) {
+	const names = process.platform === "win32" ? [
+		`${formatter}.cmd`,
+		`${formatter}.exe`,
+		formatter
+	] : [formatter];
+	const dirs = [];
+	for (let dir = from;; dir = dirname(dir)) {
+		dirs.push(join(dir, "node_modules", ".bin"));
+		if (dirname(dir) === dir) break;
+	}
+	dirs.push(...(process.env["PATH"] ?? "").split(delimiter).filter(Boolean));
+	for (const dir of dirs) {
+		const found = names.map((name) => join(dir, name)).find((candidate) => existsSync(candidate));
+		if (found) return found;
+	}
+}
+/** The first line of a formatter's output that reports an error, else its first non-blank line. */
+function firstProblem(output) {
+	const lines = output.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+	return lines.find((line) => /error|×|✖|\[error\]/i.test(line)) ?? lines[0];
+}
+/**
+* Writes `value` as JSON to `path` the way the repository's own formatter would, so the file passes its format check
+* as written. It writes `value` with the indentation `.editorconfig` gives the file, else tabs, ending with a newline.
+* Then, when Biome, Prettier, or dprint is configured for the file, it runs that formatter on the file in place, which
+* applies the repository's settings and leaves a file its configuration excludes as written.
+*
+* It never fails for the formatter: when the formatter is configured but not installed, or errors, the file keeps the
+* text written before it ran, and a warning says so. It creates the file's folder when missing, and throws only when
+* `value` has no JSON form or the file cannot be written.
+*/
+function writeJsonFile(path, value, options = {}) {
+	const absolute = resolve(path);
+	const warnings = [];
+	const warn = (message) => {
+		warnings.push(message);
+		(options.onWarning ?? ((text) => console.warn(`warning: ${text}`)))(message);
+	};
+	const json = JSON.stringify(value, null, editorconfigIndent(absolute) ?? "	");
+	if (json === void 0) throw new TypeError(`${absolute}: the value has no JSON form`);
+	const text = `${json}\n`;
+	mkdirSync(dirname(absolute), { recursive: true });
+	writeFileSync(absolute, text);
+	const config = findFormatterConfig(absolute);
+	if (!config) return {
+		path: absolute,
+		formatter: void 0,
+		warnings
+	};
+	const outcome = formatInPlace(config, absolute);
+	if (outcome.status === "formatted") return {
+		path: absolute,
+		formatter: config.formatter,
+		warnings
+	};
+	if (outcome.status === "not-installed") warn(`${config.file} configures ${config.formatter}, which is not installed; ${absolute} is written unformatted`);
+	else {
+		writeFileSync(absolute, text);
+		warn(`${config.formatter} could not format ${absolute} (${outcome.message}); it is written unformatted`);
+	}
+	return {
+		path: absolute,
+		formatter: void 0,
+		warnings
+	};
 }
 // ../../node_modules/.pnpm/cyber-mux@0.13.0/node_modules/cyber-mux/dist/backend-zYJ536sk.mjs
 const KNOWN_MUX = [
@@ -14406,8 +14676,7 @@ function readJson(file) {
 	}
 }
 function writeJson$1(file, data) {
-	mkdirSync(dirname(file), { recursive: true });
-	writeFileSync(file, `${JSON.stringify(data, null, 2)}\n`);
+	writeJsonFile(file, data);
 }
 /**
 * Make sure the surfacing hook fires for one harness, idempotently: leave it to the plugin where the
