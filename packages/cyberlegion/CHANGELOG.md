@@ -1,5 +1,11 @@
 # cyberlegion
 
+## 2.4.1
+
+### Patch Changes
+
+- 1d6c051: Update runtime dependencies.
+
 ## 2.4.0
 
 ### Minor Changes
