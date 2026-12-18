@@ -7,6 +7,7 @@ import {
 	type NudgeOptions,
 	tmuxMuxAdapter,
 } from 'cyber-mux'
+import { type Activity, activityOf, readActivity } from './activity.ts'
 import { wakeSpawn } from './console/doorbell.ts'
 import {
 	type AgentRecord,
@@ -346,6 +347,9 @@ export interface RuntimeView {
 	/** The status as recorded — never rewritten by looking. */
 	status: string
 	liveness: Liveness
+	/** What the session is doing now, from the harness's own status or the multiplexer's feed
+	 * (`activity.ts`); `unknown` when neither reports it. */
+	activity: Activity
 	pane: { mux: string; id: string } | null
 	cwd: string
 	worktree: { root: string; branch?: string } | null
@@ -399,6 +403,7 @@ export function showUnit(ctx: RuntimeContext, ref: string): RuntimeView {
 		...(rec.harness ? { harness: rec.harness } : {}),
 		status: rec.status,
 		liveness,
+		activity: activityOf(rec, readActivity(ctx, [rec])),
 		pane: pane && mux ? { mux, id: pane } : null,
 		cwd: rec.cwd,
 		worktree: rec.worktree ?? null,

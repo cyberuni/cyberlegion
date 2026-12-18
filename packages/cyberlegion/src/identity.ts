@@ -191,25 +191,46 @@ export function onCallerServer(ctx: IdContext): (rec: AgentRecord) => boolean {
 /** A live herdr terminal: the pane id it has now, and the agent session herdr resumes it with. */
 type HerdrTerminal = { pane: string; conversation?: string }
 
+/** One pane of `herdr pane list`, as far as cyberlegion reads it. `agentStatus` is herdr's own
+ * `agent_status` for the pane, verbatim; absent when herdr reports none. */
+export interface HerdrPane {
+	pane: string
+	terminal: string
+	conversation?: string
+	agentStatus?: string
+}
+
+/** herdr's live panes, from one `herdr pane list`. Empty when herdr gives no list, which says nothing
+ * about any pane. */
+export function herdrPanes(exec: Exec): HerdrPane[] {
+	const out = exec('herdr', ['pane', 'list'])
+	if (!out) return []
+	try {
+		const panes = JSON.parse(out)?.result?.panes
+		if (!Array.isArray(panes)) return []
+		const listed: HerdrPane[] = []
+		for (const p of panes) {
+			if (typeof p?.terminal_id !== 'string' || typeof p?.pane_id !== 'string') continue
+			const conversation = p.agent_session?.value
+			listed.push({
+				pane: p.pane_id,
+				terminal: p.terminal_id,
+				...(typeof conversation === 'string' && conversation ? { conversation } : {}),
+				...(typeof p.agent_status === 'string' ? { agentStatus: p.agent_status } : {}),
+			})
+		}
+		return listed
+	} catch {
+		return []
+	}
+}
+
 /** herdr's live panes keyed by terminal id. Empty when herdr gives no list, which says nothing about
  * any pane. */
 function herdrTerminals(exec: Exec): Map<string, HerdrTerminal> {
 	const map = new Map<string, HerdrTerminal>()
-	const out = exec('herdr', ['pane', 'list'])
-	if (!out) return map
-	try {
-		const panes = JSON.parse(out)?.result?.panes
-		if (!Array.isArray(panes)) return map
-		for (const p of panes) {
-			if (typeof p?.terminal_id !== 'string' || typeof p?.pane_id !== 'string') continue
-			const conversation = p.agent_session?.value
-			map.set(p.terminal_id, {
-				pane: p.pane_id,
-				...(typeof conversation === 'string' && conversation ? { conversation } : {}),
-			})
-		}
-	} catch {
-		return map
+	for (const p of herdrPanes(exec)) {
+		map.set(p.terminal, { pane: p.pane, ...(p.conversation ? { conversation: p.conversation } : {}) })
 	}
 	return map
 }

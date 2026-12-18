@@ -34,6 +34,10 @@ resolves to an exited unit.
   backend answered and the pane is not in the list), `unknown` (no pane is recorded, or the backend
   gave no answer), `stopped`, or `exited` (from the recorded status). A standing or service record
   has no runtime and reports `none`.
+- **activity** — what a live session is doing *now*: `working` (mid-turn), `idle` (waiting for its
+  next prompt), `blocked` (waiting on a person, such as a permission prompt), `done` (finished a turn
+  nobody has looked at, herdr's word), or `unknown` (no source reports the session). It is read, never
+  recorded, and never guessed: `unknown` is never read as `idle`. See *Activity sources* below.
 - **conversation** — the harness's own session id, which its SessionStart hook hands `mail hook` on
   stdin (`session_id`). The hook fires on every session start in the unit's pane — a fresh start, a
   resume, a `/clear` — and records the id on the unit's record, so the record follows the conversation
@@ -69,6 +73,23 @@ resolves to an exited unit.
 A claude or codex unit whose record carries a conversation resumes it on restart; every other
 restart is a fresh session plus a rebrief. A unit whose worktree or cwd is gone cannot be restarted: it needs a new unit
 (`unit spawn`) and a new brief.
+
+### Activity sources
+
+Activity is read from the harness itself first, then from the multiplexer. Each source answers only
+the sessions it can name; a unit no source names is `unknown`.
+
+| Source | Harnesses | Matched by | Maps |
+|---|---|---|---|
+| Claude Code's session files, `$CLAUDE_CONFIG_DIR/sessions/<pid>.json` (else `~/.claude/sessions`) | claude, under any multiplexer or none | the unit's recorded conversation (`sessionId`) | `busy` → `working`, `waiting` → `blocked`, `idle` → `idle` |
+| herdr's per-pane `agent_status` (`herdr pane list`) | every harness herdr integrates with: claude, codex, cursor, grok | the unit's herdr terminal id, so a moved pane still answers; else its pane id | verbatim |
+| cyber-mux's `LivePane.agentStatus`, for any other multiplexer | whatever that multiplexer's feed reports | `<mux>:<pane id>` | verbatim |
+
+A Claude session file outlives its session and its pid is reused, so a file counts only while its
+process is the one that wrote it: the same pid namespace (`pidDomain`), the pid alive, and the process
+start time the file records (`procStart`) equal to the pid's own. tmux has no agent feed, and Codex,
+Cursor, and Grok write no status of their own, so a non-Claude unit on tmux, or in no pane, is
+`unknown`.
 
 ## Use Cases
 
@@ -196,7 +217,7 @@ restart is a fresh session plus a rebrief. A unit whose worktree or cwd is gone 
 - **Actor / goal:** an observing client wants the runtime's location, current liveness, and the
   controls it supports, and to see the same answer after reconnecting.
 - **Entry point:** `unit show <ref>`. Prints the unit's id, handle, harness, recorded status, liveness
-  probed now, pane locator, cwd, worktree, shared worktree (a checkout the unit works in but does
+  probed now, activity read now (*Activity sources*), pane locator, cwd, worktree, shared worktree (a checkout the unit works in but does
   not own, `-` in TOON and `null` in JSON when it records none), recorded last-seen, and its
   supported controls. Writes
   nothing: the target's record is unchanged, and no client is recorded.
@@ -331,7 +352,8 @@ graph TD
   SH4U --> SHC
   SH5L --> SHC
   SH5G --> SHC
-  SHC --> SHW["print the record's worktree and shared worktree as recorded; write nothing"]
+  SHC --> SHA["read the activity: the claude session file for the recorded conversation, else the multiplexer's feed for the pane, else unknown"]
+  SHA --> SHW["print the record's worktree and shared worktree as recorded; write nothing"]
 ```
 
 ## Scenario map
@@ -441,3 +463,9 @@ convergence claim.
 | `SH2Y` service | a service endpoint record | `show reports no runtime and no controls for a service endpoint` |
 | `SHW` | any unit | `show leaves the target's record unchanged` |
 | `SH1X` | a registered unit and an unknown ref | `show on an unresolvable ref errors` |
+| `SHA` claude file | a unit whose recorded conversation a live claude session file reports busy | `show reports the activity a live claude session records for the unit's conversation` |
+| `SHA` stale file | claude session files whose process is gone or whose pid was reused | `show ignores a claude session file whose process is not the one that wrote it` |
+| `SHA` herdr terminal | a herdr unit whose terminal herdr lists under a new pane id with an agent status | `show reports herdr's agent status for the unit's terminal, following a moved pane` |
+| `SHA` herdr pane | a herdr unit with no terminal id, its pane listed with an agent status | `show reports herdr's agent status by pane id when the record has no terminal id` |
+| `SHA` precedence | a claude session file and herdr disagree | `show prefers the claude session's own status over the multiplexer's` |
+| `SHA` unknown | a tmux unit, a pane-less non-claude unit, an unlisted pane, an unrecognized status | `show reports unknown activity when no source reports the unit` |

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import fs, { accessSync, chmodSync, constants, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import fs, { accessSync, chmodSync, constants, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path, { basename, delimiter, dirname, isAbsolute, join, posix, relative, resolve, sep, win32 } from "node:path";
 import { EventEmitter } from "node:events";
 import childProcess, { execFile, execFileSync, spawnSync } from "node:child_process";
@@ -10313,40 +10313,6 @@ function callerPane(adapter, env) {
 	const self = currentPane(env);
 	return self && self.mux === adapter.name ? { id: self.pane } : void 0;
 }
-// src/admin.ts
-/**
-* Merge one store's registry + mailboxes + briefs into another (skip agent ids already present at
-* the destination). Used by `admin migrate` when moving state between an old project-local root
-* and the new global hub. Best-effort: it re-files every message into the destination's unread
-* set — the source's own read/unread split is not preserved across a migrate.
-*/
-function migrateStore(from, to) {
-	let agents = 0;
-	let messages = 0;
-	let briefs = 0;
-	to.ensureMarker();
-	for (const rec of from.listAgents()) {
-		if (!to.getAgent(rec.id)) {
-			to.putAgent(rec);
-			agents++;
-		}
-		const snap = from.listInbox(rec.id);
-		for (const msg of [...snap.unread, ...snap.read]) {
-			to.putMessage(rec.id, msg);
-			messages++;
-		}
-		const brief = from.readBrief(rec.id);
-		if (brief != null) {
-			to.writeBrief(rec.id, brief);
-			briefs++;
-		}
-	}
-	return {
-		agents,
-		messages,
-		briefs
-	};
-}
 // ../../node_modules/.pnpm/cyber-agentkit@2.27.0/node_modules/cyber-agentkit/dist/worktrees.js
 /**
 * Whether a checkout has uncommitted changes, tracked or untracked, or `undefined` when git could not
@@ -11796,26 +11762,38 @@ function onCallerServer(ctx) {
 	if (!server) throw new Error(`--same-server cannot tell which ${cur.mux} server this pane is on`);
 	return (rec) => rec.pane?.mux === cur.mux && rec.pane.server === server;
 }
+/** herdr's live panes, from one `herdr pane list`. Empty when herdr gives no list, which says nothing
+* about any pane. */
+function herdrPanes(exec) {
+	const out = exec("herdr", ["pane", "list"]);
+	if (!out) return [];
+	try {
+		const panes = JSON.parse(out)?.result?.panes;
+		if (!Array.isArray(panes)) return [];
+		const listed = [];
+		for (const p of panes) {
+			if (typeof p?.terminal_id !== "string" || typeof p?.pane_id !== "string") continue;
+			const conversation = p.agent_session?.value;
+			listed.push({
+				pane: p.pane_id,
+				terminal: p.terminal_id,
+				...typeof conversation === "string" && conversation ? { conversation } : {},
+				...typeof p.agent_status === "string" ? { agentStatus: p.agent_status } : {}
+			});
+		}
+		return listed;
+	} catch {
+		return [];
+	}
+}
 /** herdr's live panes keyed by terminal id. Empty when herdr gives no list, which says nothing about
 * any pane. */
 function herdrTerminals(exec) {
 	const map = /* @__PURE__ */ new Map();
-	const out = exec("herdr", ["pane", "list"]);
-	if (!out) return map;
-	try {
-		const panes = JSON.parse(out)?.result?.panes;
-		if (!Array.isArray(panes)) return map;
-		for (const p of panes) {
-			if (typeof p?.terminal_id !== "string" || typeof p?.pane_id !== "string") continue;
-			const conversation = p.agent_session?.value;
-			map.set(p.terminal_id, {
-				pane: p.pane_id,
-				...typeof conversation === "string" && conversation ? { conversation } : {}
-			});
-		}
-	} catch {
-		return map;
-	}
+	for (const p of herdrPanes(exec)) map.set(p.terminal, {
+		pane: p.pane,
+		...p.conversation ? { conversation: p.conversation } : {}
+	});
 	return map;
 }
 /**
@@ -12810,6 +12788,187 @@ async function releaseExitedLeases(ctx, options) {
 		});
 	}
 	return released;
+}
+// src/store/process-liveness.ts
+/**
+* Probe whether `pid` is alive using `process.kill(pid, 0)` — the POSIX "does this process exist"
+* idiom; it sends no signal, it only tests deliverability. `ESRCH` (no such process) is the only
+* errno that means "definitely dead". Every other errno — `EPERM` above all, common under sandboxes
+* and containers where a genuinely live process can be unsignalable by this one, or any process
+* owned by a different uid — reads as `'unknown'`, never `'dead'`: collapsing `EPERM` into "dead" is
+* exactly the defect this three-state return exists to make structurally impossible to reintroduce
+* at a new call site. Same-pid is trivially `'alive'` (a process checking its own prior identity,
+* e.g. after a crash-and-restart that reused nothing).
+*/
+function probeProcess(pid) {
+	if (pid === process.pid) return "alive";
+	try {
+		process.kill(pid, 0);
+		return "alive";
+	} catch (err) {
+		return err.code === "ESRCH" ? "dead" : "unknown";
+	}
+}
+// src/activity.ts
+const ACTIVITIES = /* @__PURE__ */ new Set([
+	"working",
+	"idle",
+	"blocked",
+	"done",
+	"unknown"
+]);
+/** Claude Code's own `status` word for a session, as an activity. */
+const CLAUDE_STATUS = {
+	busy: "working",
+	waiting: "blocked",
+	idle: "idle"
+};
+/**
+* Read every activity source the given units can be answered from:
+*
+* - **Claude Code's session files** (`$CLAUDE_CONFIG_DIR/sessions/<pid>.json`, else
+*   `~/.claude/sessions`): its own `status` (`busy`, `waiting`, `idle`), matched to a unit by the
+*   conversation the unit records. Needs no multiplexer. A file counts only while its process is
+*   the one that wrote it: same pid namespace, the pid alive, and the process start time the file
+*   records equal to the pid's own, since files outlive their sessions and pids are reused.
+* - **herdr's per-pane agent status** (`herdr pane list`), which herdr keeps for every harness it
+*   integrates with, Codex and Cursor included. Matched by the unit's terminal id, so a moved pane
+*   still answers, else by pane id.
+* - **A multiplexer feed through cyber-mux** (`LivePane.agentStatus`), for any other multiplexer a
+*   unit's pane is on. tmux has no feed, so a tmux pane reports nothing.
+*
+* A multiplexer is asked only when one of the units has a pane on it.
+*/
+function readActivity(ctx, units) {
+	const exec = ctx.exec ?? realExec;
+	const env = ctx.env ?? process.env;
+	const muxes = new Set(units.map((u) => u.pane?.mux).filter((m) => m !== void 0));
+	const herdrTerminals = /* @__PURE__ */ new Map();
+	const herdrByPane = /* @__PURE__ */ new Map();
+	if (muxes.has("herdr")) for (const p of herdrPanes(exec)) {
+		const activity = asActivity(p.agentStatus);
+		if (!activity) continue;
+		herdrTerminals.set(p.terminal, activity);
+		herdrByPane.set(p.pane, activity);
+	}
+	const panes = /* @__PURE__ */ new Map();
+	if (muxes.has("tmux")) for (const p of tmuxMuxAdapter.listPanes(exec)) {
+		const activity = asActivity(p.agentStatus);
+		if (activity) panes.set(`tmux:${p.id}`, activity);
+	}
+	return {
+		claude: claudeSessions(env),
+		herdrTerminals,
+		herdrPanes: herdrByPane,
+		panes
+	};
+}
+/**
+* One unit's activity. The harness's own word comes first: a Claude Code session file for the unit's
+* conversation. Then the multiplexer's feed for the unit's pane. `unknown` when neither reports it.
+*/
+function activityOf(unit, read) {
+	const own = unit.conversation ? read.claude.get(unit.conversation) : void 0;
+	if (own) return own;
+	const pane = unit.pane;
+	if (!pane) return "unknown";
+	if (pane.mux === "herdr") return (pane.terminal ? read.herdrTerminals.get(pane.terminal) : read.herdrPanes.get(pane.id)) ?? "unknown";
+	return read.panes.get(`${pane.mux}:${pane.id}`) ?? "unknown";
+}
+function asActivity(value) {
+	return value && ACTIVITIES.has(value) ? value : void 0;
+}
+/** The live Claude Code sessions' activity by conversation; the newest status wins a tie. */
+function claudeSessions(env) {
+	const dir = join(env.CLAUDE_CONFIG_DIR || join(env.HOME || homedir(), ".claude"), "sessions");
+	let files;
+	try {
+		files = readdirSync(dir).filter((f) => f.endsWith(".json"));
+	} catch {
+		return /* @__PURE__ */ new Map();
+	}
+	const ns = ownPidNamespace();
+	const newest = /* @__PURE__ */ new Map();
+	for (const file of files) {
+		const s = readJson$1(join(dir, file));
+		if (!s || typeof s.sessionId !== "string" || typeof s.pid !== "number" || typeof s.status !== "string") continue;
+		if (ns && typeof s.pidDomain === "string" && !s.pidDomain.endsWith(ns)) continue;
+		if (!sameProcess(s.pid, s.procStart)) continue;
+		const activity = CLAUDE_STATUS[s.status] ?? "unknown";
+		const at = typeof s.statusUpdatedAt === "number" ? s.statusUpdatedAt : 0;
+		const seen = newest.get(s.sessionId);
+		if (!seen || at > seen.at) newest.set(s.sessionId, {
+			activity,
+			at
+		});
+	}
+	return new Map([...newest].map(([id, { activity }]) => [id, activity]));
+}
+function readJson$1(path) {
+	try {
+		const value = JSON.parse(readFileSync(path, "utf8"));
+		return value && typeof value === "object" ? value : void 0;
+	} catch {
+		return;
+	}
+}
+/** This process's pid namespace (`pid:[<inode>]`), the scope a recorded pid means anything in.
+* Undefined where /proc does not say. */
+function ownPidNamespace() {
+	try {
+		return readlinkSync("/proc/self/ns/pid");
+	} catch {
+		return;
+	}
+}
+/**
+* Whether `pid` is still the process that recorded `procStart`: alive (or unsignalable, which is not
+* proof of death), and, where /proc gives the start time, started when the file says.
+*/
+function sameProcess(pid, procStart) {
+	if (probeProcess(pid) === "dead") return false;
+	if (typeof procStart !== "string" && typeof procStart !== "number") return true;
+	let stat;
+	try {
+		stat = readFileSync(`/proc/${pid}/stat`, "utf8");
+	} catch {
+		return true;
+	}
+	return stat.slice(stat.lastIndexOf(")") + 2).split(" ")[19] === String(procStart);
+}
+// src/admin.ts
+/**
+* Merge one store's registry + mailboxes + briefs into another (skip agent ids already present at
+* the destination). Used by `admin migrate` when moving state between an old project-local root
+* and the new global hub. Best-effort: it re-files every message into the destination's unread
+* set — the source's own read/unread split is not preserved across a migrate.
+*/
+function migrateStore(from, to) {
+	let agents = 0;
+	let messages = 0;
+	let briefs = 0;
+	to.ensureMarker();
+	for (const rec of from.listAgents()) {
+		if (!to.getAgent(rec.id)) {
+			to.putAgent(rec);
+			agents++;
+		}
+		const snap = from.listInbox(rec.id);
+		for (const msg of [...snap.unread, ...snap.read]) {
+			to.putMessage(rec.id, msg);
+			messages++;
+		}
+		const brief = from.readBrief(rec.id);
+		if (brief != null) {
+			to.writeBrief(rec.id, brief);
+			briefs++;
+		}
+	}
+	return {
+		agents,
+		messages,
+		briefs
+	};
 }
 // src/console/prompt-guard.ts
 const CODEX_PLACEHOLDERS = /* @__PURE__ */ new Set([
@@ -15866,26 +16025,6 @@ var CorruptRecordError = class extends Error {
 		this.name = "CorruptRecordError";
 	}
 };
-// src/store/process-liveness.ts
-/**
-* Probe whether `pid` is alive using `process.kill(pid, 0)` — the POSIX "does this process exist"
-* idiom; it sends no signal, it only tests deliverability. `ESRCH` (no such process) is the only
-* errno that means "definitely dead". Every other errno — `EPERM` above all, common under sandboxes
-* and containers where a genuinely live process can be unsignalable by this one, or any process
-* owned by a different uid — reads as `'unknown'`, never `'dead'`: collapsing `EPERM` into "dead" is
-* exactly the defect this three-state return exists to make structurally impossible to reintroduce
-* at a new call site. Same-pid is trivially `'alive'` (a process checking its own prior identity,
-* e.g. after a crash-and-restart that reused nothing).
-*/
-function probeProcess(pid) {
-	if (pid === process.pid) return "alive";
-	try {
-		process.kill(pid, 0);
-		return "alive";
-	} catch (err) {
-		return err.code === "ESRCH" ? "dead" : "unknown";
-	}
-}
 // src/store/lock.ts
 var LockTimeoutError = class extends Error {
 	name;
@@ -16514,6 +16653,7 @@ function showUnit(ctx, ref) {
 		...rec.harness ? { harness: rec.harness } : {},
 		status: rec.status,
 		liveness,
+		activity: activityOf(rec, readActivity(ctx, [rec])),
 		pane: pane && mux ? {
 			mux,
 			id: pane
@@ -16817,7 +16957,12 @@ function runWho(opts) {
 		onDeprecatedCursor: () => nextStep("cursor is deprecated")
 	});
 	fillConversations(ctx);
-	const agents = listAgents(ctx.store).filter((a) => (opts.all || a.status !== "exited") && here(a));
+	const listed = listAgents(ctx.store).filter((a) => (opts.all || a.status !== "exited") && here(a));
+	const read = readActivity(ctx, listed);
+	const agents = listed.map((a) => ({
+		...a,
+		activity: activityOf(a, read)
+	}));
 	emit(formatOf(opts), {
 		toon: toonList("units", agents, [
 			{
@@ -16835,6 +16980,10 @@ function runWho(opts) {
 			{
 				key: "status",
 				get: (a) => a.status
+			},
+			{
+				key: "activity",
+				get: (a) => a.activity
 			},
 			{
 				key: "pane",
@@ -17055,6 +17204,7 @@ withGlobals(unit.command("show")).description("show a unit's runtime: where it i
 			harness: view.harness ?? "-",
 			status: view.status,
 			liveness: view.liveness,
+			activity: view.activity,
 			pane: view.pane ? `${view.pane.mux}:${view.pane.id}` : "-",
 			cwd: view.cwd,
 			worktree: view.worktree?.root ?? "-",

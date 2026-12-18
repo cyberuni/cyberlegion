@@ -98,13 +98,13 @@ Feature: unit registry — register, discover, and prune legion units
 
   # ── who lists the addressable peers ──
   # `unit who` (alias: top-level `who`) is the single list command — the old `session list` folded
-  # in here (CR-2 resolution #1): fields id·handle·harness·status·pane·shared, aggregate "N units",
+  # in here (CR-2 resolution #1): fields id·handle·harness·status·activity·pane·shared, aggregate "N units",
   # default non-exited + --all.
 
   Scenario: who lists every non-exited unit with a definitive aggregate line
     Given two registered units, alice and bob
     When a session runs unit who
-    Then it lists both as a TOON list with fields id, handle, harness, status, pane, and shared
+    Then it lists both as a TOON list with fields id, handle, harness, status, activity, pane, and shared
     And the aggregate line reads "2 units"
 
   Scenario: who shows the worktree a unit shares, and "-" for a unit that shares none
@@ -115,6 +115,15 @@ Feature: unit registry — register, discover, and prune legion units
     When it runs unit who --format json
     Then the first unit's entry carries its shared worktree with its root, branch, and owner
     And the second unit's entry carries no shared worktree
+
+  Scenario: who reports each unit's activity, and unknown when no source reports it
+    Given a registered unit whose recorded conversation a live claude session file reports busy
+    And a registered unit whose conversation no source reports
+    When a session runs unit who
+    Then the TOON list carries an activity field
+    When it runs unit who --format json
+    Then the first unit's activity is "working" and the second unit's is "unknown"
+    And unit show reports the same activity for each
 
   Scenario: who reports a definitive empty state when nothing is registered
     Given an empty registry

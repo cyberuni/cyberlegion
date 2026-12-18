@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { Command, Option } from 'commander'
 import { currentPane, probeMultiplexer } from 'cyber-mux'
+import { activityOf, readActivity } from './activity.ts'
 import { migrateStore } from './admin.ts'
 import { type AgentDef, listAgentDefs, resolveAgentDef } from './agentdef/resolve.ts'
 import { readCommandOutput, spawnCommandInput } from './cli-input.ts'
@@ -310,7 +311,9 @@ function runWho(opts: GlobalOpts & { all?: boolean; reconcile?: boolean; sameSer
 	touch(ctx)
 	if (opts.reconcile) reconcile(ctx, { adopt: true, onDeprecatedCursor: () => nextStep('cursor is deprecated') })
 	fillConversations(ctx)
-	const agents = listAgents(ctx.store).filter((a) => (opts.all || a.status !== 'exited') && here(a))
+	const listed = listAgents(ctx.store).filter((a) => (opts.all || a.status !== 'exited') && here(a))
+	const read = readActivity(ctx, listed)
+	const agents = listed.map((a) => ({ ...a, activity: activityOf(a, read) }))
 	emit(formatOf(opts), {
 		toon: toonList(
 			'units',
@@ -320,6 +323,7 @@ function runWho(opts: GlobalOpts & { all?: boolean; reconcile?: boolean; sameSer
 				{ key: 'handle', get: (a) => a.handle },
 				{ key: 'harness', get: (a) => a.harness ?? '-' },
 				{ key: 'status', get: (a) => a.status },
+				{ key: 'activity', get: (a) => a.activity },
 				{ key: 'pane', get: (a) => a.pane?.id ?? '-' },
 				{ key: 'shared', get: (a) => a.sharedWorktree?.root ?? '-' },
 			],
@@ -619,6 +623,7 @@ withGlobals(unit.command('show'))
 				harness: view.harness ?? '-',
 				status: view.status,
 				liveness: view.liveness,
+				activity: view.activity,
 				pane: view.pane ? `${view.pane.mux}:${view.pane.id}` : '-',
 				cwd: view.cwd,
 				worktree: view.worktree?.root ?? '-',

@@ -114,6 +114,7 @@ describe('spec:cyberlegion/unit', () => {
 			const out = legion(['unit', 'who'])
 			expect(out).toContain('alice')
 			expect(out).toContain('bob')
+			expect(out).toContain('units[2]{id,handle,harness,status,activity,pane,shared}:')
 			expect(out).toContain('2 units')
 		})
 
@@ -265,6 +266,35 @@ describe('spec:cyberlegion/unit', () => {
 			expect(legion(['unit', 'show', 'sharer1'])).toContain('shared: /src/repo.worktrees/repo-1')
 			expect(legion(['unit', 'show', 'plain1'])).toContain('shared: -')
 			expect(JSON.parse(legion(['unit', 'show', 'sharer1', '--format', 'json'])).sharedWorktree).toEqual(shared)
+		})
+
+		it("who reports each unit's activity, and unknown when no source reports it", () => {
+			const store = new FileStore(space)
+			const base = {
+				harness: 'claude' as const,
+				cwd: '/w',
+				pane: null,
+				status: 'active',
+				createdAt: '2026-01-01T00:00:00.000Z',
+				lastSeen: '2026-01-01T00:00:00.000Z',
+			}
+			store.putAgent({ ...base, id: 'busy1', handle: 'busy', conversation: 'conv-busy' })
+			store.putAgent({ ...base, id: 'quiet1', handle: 'quiet', conversation: 'conv-none' })
+			const claude = mkdtempSync(join(tmpdir(), 'cl-claude-'))
+			mkdirSync(join(claude, 'sessions'))
+			// The test process itself stands in for the live Claude session: a pid that is alive.
+			writeFileSync(
+				join(claude, 'sessions', `${process.pid}.json`),
+				JSON.stringify({ pid: process.pid, sessionId: 'conv-busy', status: 'busy' }),
+			)
+			const env = { CLAUDE_CONFIG_DIR: claude }
+			const whoToon = legion(['unit', 'who'], env)
+			expect(whoToon).toMatch(/units\[2\]\{[^}]*\bactivity\b/)
+			const whoJson = JSON.parse(legion(['unit', 'who', '--format', 'json'], env))
+			const activity = (id: string) => whoJson.find((a: { id: string }) => a.id === id).activity
+			expect([activity('busy1'), activity('quiet1')]).toEqual(['working', 'unknown'])
+			expect(legion(['unit', 'show', 'busy'], env)).toContain('activity: working')
+			expect(JSON.parse(legion(['unit', 'show', 'quiet', '--format', 'json'], env)).activity).toBe('unknown')
 		})
 
 		it('the top-level who command behaves like unit who', () => {

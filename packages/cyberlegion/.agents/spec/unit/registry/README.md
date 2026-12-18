@@ -325,7 +325,7 @@ record — errors.
 |---|---|
 | Actor / goal | A controller or peer wants the units it can address. |
 | Trigger | `unit who [--all] [--reconcile] [--same-server]`; top-level `who` is a plain alias |
-| Outcome | A TOON list `units[N]{id,handle,harness,status,pane,shared}:` plus a `<N> units` aggregate line, exit 0. `shared` is the root of the unit's shared worktree, else `-`; `--format json` lists the full records. |
+| Outcome | A TOON list `units[N]{id,handle,harness,status,activity,pane,shared}:` plus a `<N> units` aggregate line, exit 0. `activity` is what the unit's session is doing now (`working`, `idle`, `blocked`, `done`, or `unknown`), read as `unit show` reads it (`unit/runtime`, *Activity sources*); `shared` is the root of the unit's shared worktree, else `-`; `--format json` lists the full records, each with its `activity`. |
 
 `unit who` is the single list command: the old `session list` folded in here (CR-2 resolution #1).
 
@@ -333,6 +333,9 @@ Extensions:
 
 - **Empty registry** — `0 units`, never an error.
 - **Exited units** — filtered out by default; `--all` includes them.
+- **Activity is read once per listing.** Claude Code's session files are read once, and each
+  multiplexer that a listed unit has a pane on is asked once. A multiplexer no listed unit is on is not
+  asked. The activity is never written to a record.
 - **`--reconcile`** — runs reconcile, with adopt, before listing (see `unit who --reconcile`).
 - **A unit's conversation is filled from herdr (#242).** Where a unit's SessionStart hook cannot
   run, nothing records its `conversation`. For a caller in a herdr pane, `who` reads `herdr pane
@@ -752,7 +755,7 @@ graph TD
   WH4 --> WHK{"--same-server?"}
   WH5 --> WHK
   WHK -- yes --> WHL["keep only records whose pane is on the caller's mux and server"]
-  WHK -- no --> WH6["print units list (id, handle, harness, status, pane, shared) and 'N units'; exit 0"]
+  WHK -- no --> WH6["print units list (id, handle, harness, status, activity read once per listing, pane, shared) and 'N units'; exit 0"]
   WHL --> WH6
 ```
 
@@ -1067,6 +1070,7 @@ adapters.
 | `WH6` | two registered units | `who lists every non-exited unit with a definitive aggregate line` |
 | `WH6` empty | an empty registry | `who reports a definitive empty state when nothing is registered` |
 | `WH6` shared | a unit sharing a worktree and one sharing none | `who shows the worktree a unit shares, and "-" for a unit that shares none` |
+| `WH6` activity | a unit a live claude session file reports busy, one no source reports | `who reports each unit's activity, and unknown when no source reports it` |
 | `WH5` then `WH4` | one active agent and one exited agent | `who excludes exited agents by default, --all includes them` |
 | `WH0` alias | a registered agent | `the top-level who command behaves like unit who` |
 | `WHS` → `WHL` | units on the caller's tmux server, on another server, and in no pane | `who --same-server lists only the units on the caller's multiplexer server` |
