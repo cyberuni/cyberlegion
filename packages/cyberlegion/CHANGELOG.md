@@ -1,5 +1,20 @@
 # cyberlegion
 
+## 2.4.0
+
+### Minor Changes
+
+- 4b5a7c2: `unit prune --dry-run` reports what is stale and changes nothing. It lists active units whose session is gone, exited units, live units whose own worktree's work has landed (branch merged, or every pull request for it closed), and worktrees under `<repo>.worktrees/` that no unit holds. Each comes with its activity, the action that would clean it up (`prune`, `close`, `remove`, or `keep`), and the reason. A unit that is `working` or `blocked` is never offered for cleanup. Neither is a worktree with uncommitted changes, commits that no remote has, or a live session inside. Library callers get the same report as `findStale`.
+  
+  `unit prune` itself no longer marks a unit exited, or releases its lease, while the unit's session reads `working` or `blocked`.
+- eb092d5: `unit prune` now releases the worktree lease of an exited unit once its work has landed, and deletes the unit as `unit close` would. Before, only `unit close` released a lease, so a unit that exited without a close held its worktree for good. A lease is released only when the unit is exited, no other record points at the worktree, the checkout is clean, and its branch is reachable from the default branch. The checkout stays on disk for the next `acquire` to recycle. Library callers get the same pass as `releaseExitedLeases`. The `unit prune` list gains a `lease` column (`released`, `lost`, or `-`).
+- 4b5a7c2: `unit who` and `unit show` report each unit's `activity`: `working`, `idle`, `blocked` (waiting on a person), `done`, or `unknown`, in TOON and `--format json`. A Claude Code unit is read from Claude's own session file for its recorded conversation, under any multiplexer or none. Any harness herdr integrates with (Claude, Codex, Cursor, Grok) is read from herdr's per-pane agent status. Anything no source reports is `unknown`, never `idle`.
+
+### Patch Changes
+
+- 309b88d: Update runtime dependencies.
+- 336e8c1: Update runtime dependencies.
+
 ## 2.3.0
 
 ### Minor Changes
