@@ -114,6 +114,7 @@ describe('spec:cyberlegion/unit', () => {
 			const out = legion(['unit', 'who'])
 			expect(out).toContain('alice')
 			expect(out).toContain('bob')
+			expect(out).toContain('units[2]{id,handle,harness,status,activity,pane,shared}:')
 			expect(out).toContain('2 units')
 		})
 
@@ -205,6 +206,58 @@ describe('spec:cyberlegion/unit', () => {
 			expect(store.getAgent('keep1')?.status).toBe('exited')
 		})
 
+		it('prune never marks exited a unit whose session reads working or blocked', () => {
+			const store = new FileStore(space)
+			const rec = {
+				harness: 'claude' as const,
+				cwd: '/w',
+				pane: null,
+				status: 'active',
+				createdAt: '2026-01-01T00:00:00.000Z',
+				lastSeen: '2026-01-01T00:00:00.000Z',
+			}
+			store.putAgent({ ...rec, id: 'busy1', handle: 'busy1', conversation: 'conv-busy' })
+			store.putAgent({ ...rec, id: 'asks1', handle: 'asks1', conversation: 'conv-asks' })
+			store.putAgent({ ...rec, id: 'idle1', handle: 'idle1', conversation: 'conv-idle' })
+			const claude = mkdtempSync(join(tmpdir(), 'cl-claude-'))
+			mkdirSync(join(claude, 'sessions'))
+			for (const [conv, status] of [
+				['conv-busy', 'busy'],
+				['conv-asks', 'waiting'],
+				['conv-idle', 'idle'],
+			]) {
+				const body = JSON.stringify({ pid: process.pid, sessionId: conv, status })
+				writeFileSync(join(claude, 'sessions', `${conv}.json`), body)
+			}
+			const out = legion(['unit', 'prune'], { CLAUDE_CONFIG_DIR: claude })
+			expect(out).toContain('idle1,deleted')
+			expect(out).toContain('1 pruned (1 deleted)')
+			expect(store.getAgent('busy1')?.status).toBe('active')
+			expect(store.getAgent('asks1')?.status).toBe('active')
+		})
+
+		it('prune --dry-run reports what prune would do and changes nothing', () => {
+			const store = new FileStore(space)
+			store.putAgent({
+				id: 'gone1',
+				handle: 'gone1',
+				harness: 'claude',
+				cwd: '/w',
+				pane: null,
+				status: 'active',
+				createdAt: '2026-01-01T00:00:00.000Z',
+				lastSeen: '2026-01-01T00:00:00.000Z',
+			})
+			const before = JSON.stringify(store.getAgent('gone1'))
+			const toon = legion(['unit', 'prune', '--dry-run'])
+			expect(toon).toContain('stale[1]{kind,handle,worktree,activity,action,reason}:')
+			expect(toon).toContain('session-gone,gone1,-,unknown,prune')
+			expect(toon).toContain('1 stale (1 prune, 0 close, 0 remove, 0 keep)')
+			const json = JSON.parse(legion(['unit', 'prune', '--dry-run', '--format', 'json']))
+			expect(json).toMatchObject([{ kind: 'session-gone', id: 'gone1', action: 'prune' }])
+			expect(JSON.stringify(store.getAgent('gone1'))).toBe(before)
+		})
+
 		it('prune releases the lease of an exited unit whose leased worktree has landed and reports it deleted', async () => {
 			const repo = mkdtempSync(join(tmpdir(), 'cl-repo-'))
 			const git = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8' })
@@ -265,6 +318,35 @@ describe('spec:cyberlegion/unit', () => {
 			expect(legion(['unit', 'show', 'sharer1'])).toContain('shared: /src/repo.worktrees/repo-1')
 			expect(legion(['unit', 'show', 'plain1'])).toContain('shared: -')
 			expect(JSON.parse(legion(['unit', 'show', 'sharer1', '--format', 'json'])).sharedWorktree).toEqual(shared)
+		})
+
+		it("who reports each unit's activity, and unknown when no source reports it", () => {
+			const store = new FileStore(space)
+			const base = {
+				harness: 'claude' as const,
+				cwd: '/w',
+				pane: null,
+				status: 'active',
+				createdAt: '2026-01-01T00:00:00.000Z',
+				lastSeen: '2026-01-01T00:00:00.000Z',
+			}
+			store.putAgent({ ...base, id: 'busy1', handle: 'busy', conversation: 'conv-busy' })
+			store.putAgent({ ...base, id: 'quiet1', handle: 'quiet', conversation: 'conv-none' })
+			const claude = mkdtempSync(join(tmpdir(), 'cl-claude-'))
+			mkdirSync(join(claude, 'sessions'))
+			// The test process itself stands in for the live Claude session: a pid that is alive.
+			writeFileSync(
+				join(claude, 'sessions', `${process.pid}.json`),
+				JSON.stringify({ pid: process.pid, sessionId: 'conv-busy', status: 'busy' }),
+			)
+			const env = { CLAUDE_CONFIG_DIR: claude }
+			const whoToon = legion(['unit', 'who'], env)
+			expect(whoToon).toMatch(/units\[2\]\{[^}]*\bactivity\b/)
+			const whoJson = JSON.parse(legion(['unit', 'who', '--format', 'json'], env))
+			const activity = (id: string) => whoJson.find((a: { id: string }) => a.id === id).activity
+			expect([activity('busy1'), activity('quiet1')]).toEqual(['working', 'unknown'])
+			expect(legion(['unit', 'show', 'busy'], env)).toContain('activity: working')
+			expect(JSON.parse(legion(['unit', 'show', 'quiet', '--format', 'json'], env)).activity).toBe('unknown')
 		})
 
 		it('the top-level who command behaves like unit who', () => {

@@ -564,3 +564,42 @@ Feature: unit runtime — stop, restart, and rebind a unit's session without los
     Given a registered unit with a live session pane
     When a caller runs unit show no-such-unit
     Then the command exits non-zero with an error naming "no-such-unit"
+
+  # ── activity ──
+
+  Scenario: show reports the activity a live claude session records for the unit's conversation
+    Given registered units whose recorded conversations live claude session files report busy, waiting, and idle
+    When a caller runs unit show <id> --format json for each
+    Then the outputs' activity is "working", "blocked", and "idle"
+
+  Scenario: show ignores a claude session file whose process is not the one that wrote it
+    Given a claude session file for the unit's conversation whose pid no process has
+    And a claude session file for another unit's conversation whose pid is alive but started at another time
+    When a caller runs unit show <id> --format json for each
+    Then both outputs' activity is "unknown"
+
+  Scenario: show reports herdr's agent status for the unit's terminal, following a moved pane
+    Given a registered codex unit whose record carries a herdr terminal id
+    And herdr lists that terminal under a new pane id with agent status working
+    When a caller runs unit show <id> --format json
+    Then the output's activity is "working"
+
+  Scenario: show reports herdr's agent status by pane id when the record has no terminal id
+    Given a registered cursor unit whose herdr record carries no terminal id
+    And herdr lists the unit's pane id with agent status done
+    When a caller runs unit show <id> --format json
+    Then the output's activity is "done"
+
+  Scenario: show prefers the claude session's own status over the multiplexer's
+    Given a registered unit whose recorded conversation a live claude session file reports waiting
+    And herdr lists the unit's terminal with agent status idle
+    When a caller runs unit show <id> --format json
+    Then the output's activity is "blocked"
+
+  Scenario: show reports unknown activity when no source reports the unit
+    Given a registered codex unit on a tmux pane
+    And a registered grok unit with no pane
+    And a registered herdr unit whose terminal herdr does not list
+    And a registered herdr unit whose terminal herdr lists with a status cyberlegion does not know
+    When a caller runs unit show <id> --format json for each
+    Then every output's activity is "unknown"

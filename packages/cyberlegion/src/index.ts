@@ -10,6 +10,9 @@
 export type { MuxProbe } from 'cyber-mux'
 export { probeMultiplexer } from 'cyber-mux'
 export { assertDistinctFromPrimary, gitWorktreeAdapter, resolvePrimaryRoot } from 'cyber-mux/worktree'
+// ── Activity: what a unit's session is doing now ─────────────────────────────────────────────────
+export type { Activity, ActivityRead } from './activity.ts'
+export { activityOf, readActivity } from './activity.ts'
 export { realizeLaunch } from './agentdef/realize.ts'
 // ── Agent definitions ──────────────────────────────────────────────────────────────────────────
 export type { AgentDef } from './agentdef/resolve.ts'
@@ -79,6 +82,9 @@ export {
 // ── Session lifecycle (channel) ────────────────────────────────────────────────────────────────
 export type { SpawnInput, SpawnResult } from './session.ts'
 export { spawn, spawnAndWake } from './session.ts'
+// ── Stale units and worktrees: the read-only report behind `unit prune --dry-run` ─────────────────
+export type { PullRequestStates, StaleAction, StaleFinding, StaleKind, StaleOptions } from './stale.ts'
+export { findStale, ghPullRequestStates } from './stale.ts'
 export { FileStore } from './store/file-store.ts'
 // ── Domain + the Store seam ────────────────────────────────────────────────────────────────────
 export type { AgentRecord, Harness, InboxSnapshot, Message, Store } from './store/store.ts'
