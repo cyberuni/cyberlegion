@@ -82,6 +82,9 @@ export {
 // ── Session lifecycle (channel) ────────────────────────────────────────────────────────────────
 export type { SpawnInput, SpawnResult } from './session.ts'
 export { spawn, spawnAndWake } from './session.ts'
+// ── Stale units and worktrees: the read-only report behind `unit prune --dry-run` ─────────────────
+export type { PullRequestStates, StaleAction, StaleFinding, StaleKind, StaleOptions } from './stale.ts'
+export { findStale, ghPullRequestStates } from './stale.ts'
 export { FileStore } from './store/file-store.ts'
 // ── Domain + the Store seam ────────────────────────────────────────────────────────────────────
 export type { AgentRecord, Harness, InboxSnapshot, Message, Store } from './store/store.ts'

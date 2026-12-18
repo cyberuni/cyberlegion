@@ -1027,7 +1027,7 @@ const STALE_MS = 15 * 60 * 1000
 
 /** Standing and service records have no session of their own, so nothing about a pane or a timer
  * can declare them dead. */
-function isSessionIndependent(rec: AgentRecord): boolean {
+export function isSessionIndependent(rec: AgentRecord): boolean {
 	return rec.kind === 'standing' || rec.kind === 'service'
 }
 
@@ -1125,7 +1125,10 @@ function adopt(ctx: IdContext, panes: LivePane[]): { recs: AgentRecord[]; cursor
  * enumerate, so it culls nothing. With `adopt` set (the `who --reconcile` path — `prune` stays
  * cull-only), the same live set also feeds adoption of unbound harness-bearing panes.
  */
-export function reconcile(ctx: IdContext, opts?: { adopt?: boolean; onDeprecatedCursor?: () => void }): AgentRecord[] {
+export function reconcile(
+	ctx: IdContext,
+	opts?: { adopt?: boolean; onDeprecatedCursor?: () => void; busy?: (rec: AgentRecord) => boolean },
+): AgentRecord[] {
 	const exec = ctx.exec ?? realExec
 	const env = ctx.env ?? process.env
 	const cur = storablePane(env)
@@ -1145,7 +1148,7 @@ export function reconcile(ctx: IdContext, opts?: { adopt?: boolean; onDeprecated
 			rec.pane.mux === 'herdr' && rec.pane.terminal
 				? terminalGone(ctx, rec, rec.pane.terminal, cache)
 				: !live.has(rec.pane.id)
-		if (gone) {
+		if (gone && !opts?.busy?.(rec)) {
 			rec.status = 'exited'
 			saveAgent(ctx.store, rec)
 			changed.push(rec)
@@ -1189,6 +1192,30 @@ function terminalGone(ctx: IdContext, rec: AgentRecord, terminal: string, cache:
 	return false
 }
 
+/**
+ * Whether prune would judge this record's session gone, without changing anything: a pane-bound record
+ * by its pane (a herdr record by its terminal id, so a moved pane is live), a pane-less one by the
+ * staleness timer. Unlike prune, a moved herdr pane is not followed, since following writes the record.
+ * Only for a record prune may judge (`isPrunable`); any other reads as not gone.
+ */
+export function sessionGone(ctx: IdContext, rec: AgentRecord, probe: SessionProbe = {}): boolean {
+	if (!isPrunable(rec)) return false
+	const exec = ctx.exec ?? realExec
+	if (!rec.pane) return (ctx.now?.() ?? Date.now()) - new Date(rec.lastSeen).getTime() > STALE_MS
+	if (rec.pane.mux === 'herdr' && rec.pane.terminal) {
+		probe.terminals ??= {}
+		return locateTerminal(exec, rec.pane.terminal, probe.terminals) === 'gone'
+	}
+	probe.lists ??= new Map()
+	return paneGone(exec, rec.pane, probe.lists)
+}
+
+/** What `sessionGone` reads once and shares across the records of one pass. */
+export interface SessionProbe {
+	terminals?: TerminalCache
+	lists?: Map<string, LivePane[]>
+}
+
 /** A record `prune` changed: `exited` when it was marked and kept, `deleted` when it was removed. */
 export type PrunedRecord = AgentRecord & { pruned: 'exited' | 'deleted' }
 
@@ -1206,7 +1233,7 @@ export type PrunedRecord = AgentRecord & { pruned: 'exited' | 'deleted' }
 export function prune(ctx: IdContext, options: PruneOptions = {}): PrunedRecord[] {
 	const exec = ctx.exec ?? realExec
 	const now = ctx.now?.() ?? Date.now()
-	const marked: AgentRecord[] = reconcile(ctx)
+	const marked: AgentRecord[] = reconcile(ctx, options.busy ? { busy: options.busy } : undefined)
 	const lists = new Map<string, LivePane[]>()
 	const cache: TerminalCache = {}
 	for (const rec of listAgents(ctx.store)) {
@@ -1216,7 +1243,7 @@ export function prune(ctx: IdContext, options: PruneOptions = {}): PrunedRecord[
 			: rec.pane.mux === 'herdr' && rec.pane.terminal
 				? terminalGone(ctx, rec, rec.pane.terminal, cache)
 				: paneGone(exec, rec.pane, lists)
-		if (dead) {
+		if (dead && !options.busy?.(rec)) {
 			rec.status = 'exited'
 			saveAgent(ctx.store, rec)
 			marked.push(rec)
@@ -1238,18 +1265,24 @@ export interface PruneOptions {
 	 * passes `landedWorktrees`, the worktree library's judgment, asked before the pass.
 	 */
 	landed?: (root: string) => boolean
+	/**
+	 * Whether the unit's session still reads `working` or `blocked` (`activity.ts`), whatever its pane
+	 * says. Such a unit is never marked exited: a pane that looks gone is not proof that the session
+	 * stopped working. Absent, no unit counts as busy. `unit prune` passes the activity it reads.
+	 */
+	busy?: (rec: AgentRecord) => boolean
 }
 
 /** Whether `checkout` is a linked worktree still on disk — something a record can point at. The
  * primary checkout always exists, but nothing removes it, so no record has to stay to point at it. */
-function linkedOnDisk(
+export function linkedOnDisk(
 	checkout: { root: string; primaryRoot?: string } | null | undefined,
 ): checkout is { root: string; primaryRoot?: string } {
 	return checkout?.root != null && existsSync(checkout.root) && !isPrimaryCheckout(checkout.root, checkout.primaryRoot)
 }
 
 /** Whether another record in the store still points at the worktree at `root`, owned or shared. */
-function pointedAtByOther(store: Store, root: string, self: string): boolean {
+export function pointedAtByOther(store: Store, root: string, self: string): boolean {
 	const at = resolve(root)
 	return listAgents(store).some(
 		(a) =>
@@ -1265,7 +1298,7 @@ function pointedAtByOther(store: Store, root: string, self: string): boolean {
  * pointing at it and its work has not landed — the owner's record is gone, so nothing else would
  * lead to that work.
  */
-function keepsWorktree(store: Store, rec: AgentRecord, landed: (root: string) => boolean): boolean {
+export function keepsWorktree(store: Store, rec: AgentRecord, landed: (root: string) => boolean): boolean {
 	if (linkedOnDisk(rec.worktree)) return true
 	const shared = rec.sharedWorktree
 	return linkedOnDisk(shared) && !pointedAtByOther(store, shared.root, rec.id) && !landed(shared.root)
@@ -1328,12 +1361,12 @@ export type ReleasedRecord = AgentRecord & { pruned: 'deleted'; lease: 'released
  */
 export async function releaseExitedLeases(
 	ctx: IdContext,
-	options: { landed: (root: string) => boolean },
+	options: { landed: (root: string) => boolean; busy?: (rec: AgentRecord) => boolean },
 ): Promise<ReleasedRecord[]> {
 	const exec = ctx.exec ?? realExec
 	const released: ReleasedRecord[] = []
 	for (const rec of listAgents(ctx.store)) {
-		if (rec.status !== 'exited' || isSessionIndependent(rec)) continue
+		if (rec.status !== 'exited' || isSessionIndependent(rec) || options.busy?.(rec)) continue
 		const own = rec.worktree
 		const lease = own?.lease
 		if (!lease || !linkedOnDisk(own)) continue

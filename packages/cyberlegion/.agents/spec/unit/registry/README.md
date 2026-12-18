@@ -366,8 +366,8 @@ help-and-error.
 | | |
 |---|---|
 | Actor / goal | A maintainer wants dead units out of the addressable set, and the registry to hold only units that are live or still have work on disk. |
-| Trigger | `unit prune` |
-| Outcome | Every non-exited record whose session is gone becomes `exited`. Then every exited unit that leaves no work on disk is deleted: its record, brief, mailbox, and the pane pointer that still names it. Then every exited unit that holds a worktree lease on a worktree whose work has landed has that lease released and is deleted the same way. Only the records it changed are returned, each tagged `exited` (marked and kept) or `deleted`, with the lease outcome (`released`, `lost`, or `-`), as a TOON list plus a `<N> pruned (<M> deleted)` aggregate. |
+| Trigger | `unit prune [--dry-run]` |
+| Outcome | Every non-exited record whose session is gone becomes `exited`, unless its session reads `working` or `blocked`. Then every exited unit that leaves no work on disk is deleted: its record, brief, mailbox, and the pane pointer that still names it. Then every exited unit that holds a worktree lease on a worktree whose work has landed has that lease released and is deleted the same way. Only the records it changed are returned, each tagged `exited` (marked and kept) or `deleted`, with the lease outcome (`released`, `lost`, or `-`), as a TOON list plus a `<N> pruned (<M> deleted)` aggregate. |
 
 **Why an exited unit is deleted.** Nothing revives one: the multiplexer resumes the agents it
 restores (herdr relaunches each Claude pane with `--resume <session id>`), `unit restart` takes only
@@ -466,6 +466,59 @@ Extensions of the delete step:
 - **A worktree gone from disk may still be registered with git.** The record is the last place that
   names its repository, so `git worktree prune` runs in the recorded primary checkout first, when it
   exists, as `unit close` does. Best-effort: there is nothing on disk left to lose.
+
+**A unit whose session reads `working` or `blocked` is never marked exited, and its lease is never
+released.** Its activity (`unit/runtime`, *Activity sources*) is read once before the pass. A pane
+that looks gone is not proof that the session stopped: a Claude session that a person resumed in a
+pane cyberlegion does not know still reports its conversation as busy. Such a unit stays as it is, so
+cleanup never touches a session that may still be working or waiting on a person. `idle`, `done`, and
+`unknown` change nothing: the pane judgment decides as before. A library caller passes the same
+judgment as `busy`; without it, no unit counts as busy.
+
+### unit prune --dry-run — report what is stale, change nothing
+
+| | |
+|---|---|
+| Actor / goal | A person or a sweep (cyberfleet's close-sessions, an away-from-keyboard shutdown) wants to see which units and worktrees hold resources but no longer do work, and what would clean each up, before anything is removed. |
+| Trigger | `unit prune --dry-run` |
+| Outcome | A TOON list `stale[N]{kind,handle,worktree,activity,action,reason}:` plus a `<N> stale (<p> prune, <c> close, <r> remove, <k> keep)` aggregate; `--format json` lists the findings with `id` and `branch` too. Nothing is written: no record, no `touch`, no moved pane followed, no cynapse sync, no worktree touched. |
+
+A finding is one of four **kinds**:
+
+1. **`session-gone`** — a unit prune may judge (not standing, service, stopped, or exited) whose
+   session prune would judge gone (the pane rules above; a moved herdr pane is live but not followed).
+2. **`exited`** — a unit already marked exited.
+3. **`landed-idle`** — an active unit whose session is not gone and whose own linked worktree's work
+   has landed: its branch is merged (the library's `merged`), or the forge lists at least one pull
+   request for the branch and none is open (`gh pr list`, one call per repository, asked only when a
+   branch has not merged by git alone).
+4. **`orphan-worktree`** — a linked worktree under its repository's `<repo>.worktrees/` folder that no
+   unit record names, owned or shared, in any repository a unit's worktree is in. A worktree locked by
+   anything but the library's lease (a person, another tool) is not cyberlegion's to judge and is left
+   out; so is one leased to a holder whose record exists.
+
+Each carries the unit's **activity** (`unknown` for an orphan worktree) and an **action**:
+
+| action | meaning |
+|---|---|
+| `prune` | `unit prune` does it now: marks a gone session exited, deletes an exited unit with no work on disk, or releases the lease of an exited unit whose work landed. |
+| `close` | `unit close <handle>` would: prune never ends a live session or removes a worktree. A landed, clean, pushed, `idle` or `done` unit, or an exited unit whose unleased worktree landed. |
+| `remove` | nothing needs the worktree: clean, landed, no commit on no remote, no live session inside (the library's process probe), and unleased, or leased to a holder no record carries. No cyberlegion command removes a worktree no unit holds; this report is read-only first. A worktree whose checkout is gone is `remove` too: `git worktree prune` clears it. |
+| `keep` | it must stay; `reason` says why. |
+
+**The never-touch rules** decide `keep` before any other action:
+
+- a unit whose activity is `working` or `blocked`;
+- for `close`, a live unit of `unknown` activity: nothing says it stopped;
+- a worktree with uncommitted changes, or one whose cleanliness git cannot tell;
+- a worktree whose HEAD carries a commit no remote-tracking branch has (`git rev-list HEAD --not
+  --remotes`), or one git cannot answer for;
+- a worktree a live agent session works in, or one the process probe cannot read;
+- a worktree whose work has not landed.
+
+An `exited` finding mirrors what `unit prune` does with that unit, so its `prune` actions are exactly
+the units prune would delete or release; the rest are `keep` with prune's own reason (another record
+points at the worktree, the last record pointing at unlanded work) or `close`.
 
 ### unit who --reconcile — cull and adopt against the live multiplexer
 
@@ -775,19 +828,22 @@ graph TD
 
 ```mermaid
 graph TD
-  PR0["unit prune"] --> PR1["touch"]
+  PR0["unit prune"] --> PRD{"--dry-run?"}
+  PRD -- yes --> PRDR["report findings: session-gone, exited, landed-idle, orphan-worktree, each with activity, action, reason; write nothing"]
+  PRD -- no --> PRA["read every unit's activity once"]
+  PRA --> PR1["touch"]
   PR1 --> PR2["reconcile, cull only — never adopt"]
   PR2 --> PR3{"per record: standing, service, exited, or stopped?"}
   PR3 -- yes --> PR3S["skip"]
   PR3 -- "no (a session, kind absent included)" --> PR4{"has a pane?"}
   PR4 -- no --> PR5{"lastSeen older than 15 minutes?"}
-  PR5 -- yes --> PRX["mark exited; return it"]
+  PR5 -- yes --> PRB
   PR5 -- no --> PRK["keep"]
   PR4 -- yes --> PRT{"a herdr pane with a terminal id?"}
   PRT -- yes --> PRT1{"herdr answers a non-empty pane list?"}
   PRT1 -- no --> PRK
   PRT1 -- yes --> PRT2{"the terminal is in the list?"}
-  PRT2 -- no --> PRX
+  PRT2 -- no --> PRB
   PRT2 -- yes --> PRT3["follow it: pane id and pointer := the listed pane id"] --> PRK
   PRT -- no --> PR6{"the pane's own mux says the pane exists?"}
   PR6 -- yes --> PRK
@@ -795,7 +851,9 @@ graph TD
   PR7 -- no --> PRK
   PR7 -- yes --> PR8{"the pane is in the list?"}
   PR8 -- yes --> PRK
-  PR8 -- no --> PRX
+  PR8 -- no --> PRB{"its session reads working or blocked?"}
+  PRB -- yes --> PRK
+  PRB -- no --> PRX["mark exited; return it"]
   PRX --> PD0
   PRK --> PD0
   PR3S --> PD0
@@ -1123,6 +1181,18 @@ adapters.
 | `PRT -- no` | a herdr record with no terminal id, its pane id unlisted | `a herdr record with no terminal id is pruned by its pane id as before` |
 | `RL3` | an exited unit leasing a clean linked worktree whose branch landed | `prune releases the lease of an exited unit whose clean worktree has landed, and deletes the unit` |
 | `RL2 -- no` unmerged | an exited unit leasing a worktree whose branch carries a commit main lacks | `prune keeps the lease of an exited unit whose branch carries a commit the default branch lacks` |
+| `PRB -- yes` | three pane-less, stale units whose sessions read busy, waiting, and idle | `prune never marks exited a unit whose session reads working or blocked` |
+| `PRDR` session-gone | an active unit whose pane is gone, a live one | `prune --dry-run reports an active unit whose session is gone, for prune to mark exited` |
+| `PRDR` session-gone busy | units whose panes are gone, sessions reading busy and waiting | `prune --dry-run keeps a unit whose pane is gone while its session reads working or blocked` |
+| `PRDR` landed merged | a live idle unit whose branch merged | `prune --dry-run reports a live idle unit whose branch has merged, for unit close` |
+| `PRDR` landed closed | a live idle unit whose only pull request is closed, its commits pushed | `prune --dry-run reports a live idle unit whose pull request was closed, for unit close` |
+| `PRDR` open | a live idle unit with a closed and an open pull request | `prune --dry-run reports nothing for a live unit whose pull request is still open` |
+| `PRDR` landed busy | landed units reading working, blocked, and unknown | `prune --dry-run keeps a landed unit that is working, blocked, or of unknown activity` |
+| `PRDR` landed unsafe | a landed unit with uncommitted changes, one with commits on no remote | `prune --dry-run keeps a landed unit whose worktree has uncommitted changes or commits on no remote` |
+| `PRDR` exited | an exited unit leasing a landed worktree, an exited unit with nothing on disk | `prune --dry-run reports an exited unit whose landed worktree prune would release` |
+| `PRDR` orphan | worktrees no unit names: unleased clean, leased to a missing unit, dirty, occupied | `prune --dry-run reports a worktree no unit holds, removable only when clean, landed, pushed, and idle` |
+| `PRDR` read-only | a gone-session unit and an exited unit | `prune --dry-run changes no record` |
+| `PRDR` CLI | a stale pane-less unit | `prune --dry-run reports what prune would do and changes nothing` |
 | `RL2 -- no` dirty | an exited unit leasing a worktree with uncommitted changes | `prune keeps the lease of an exited unit whose worktree has uncommitted changes` |
 | `RL0 -- no` live | an active or stopped unit leasing a landed worktree | `prune never releases the lease of a running or stopped unit, however landed` |
 | `RL1 -- yes` | an exited unit leasing a landed worktree another record shares | `prune keeps the lease of an exited unit while another record still points at its worktree` |

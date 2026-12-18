@@ -82,6 +82,7 @@ import {
 	verifyOwnership,
 } from './service.ts'
 import { clearUnit, focusUnit, nudgeUnit, readUnit, selfInvocation, spawnAndWake } from './session.ts'
+import { findStale, type StaleFinding } from './stale.ts'
 import { resolveHomeFlags } from './standing-home.ts'
 import { FileStore } from './store/file-store.ts'
 import type { StandingHome } from './store/store.ts'
@@ -139,6 +140,7 @@ function syncsUnits(cmd: Command): Command {
 	return cmd.hook('postAction', async (_cmd, action) => {
 		const opts = action.opts() as GlobalOpts & { reconcile?: boolean }
 		if (action.name() === 'who' && !opts.reconcile) return
+		if ((opts as { dryRun?: boolean }).dryRun) return
 		await syncCynapse(ctxOf(opts).store)
 	})
 }
@@ -351,12 +353,19 @@ syncsUnits(withGlobals(unit.command('prune')))
 	.description(
 		'mark dead units exited, delete exited units that leave no work on disk, and release the worktree lease of exited units whose work has landed',
 	)
+	.option(
+		'--dry-run',
+		'change nothing: report every stale unit and worktree, what would clean it up, and why anything is kept',
+	)
 	.action(async (opts) => {
 		const ctx = ctxOf(opts)
+		if (opts.dryRun) return runStaleReport(ctx, formatOf(opts))
 		touch(ctx)
 		const landed = await landedWorktrees(ctx)
-		const marked = prune(ctx, { landed })
-		const released = await releaseExitedLeases(ctx, { landed })
+		const read = readActivity(ctx, listAgents(ctx.store))
+		const busy = (rec: AgentRecord) => ['working', 'blocked'].includes(activityOf(rec, read))
+		const marked = prune(ctx, { landed, busy })
+		const released = await releaseExitedLeases(ctx, { landed, busy })
 		const freed = new Set(released.map((r) => r.id))
 		const changed: (PrunedRecord & { lease?: ReleasedRecord['lease'] })[] = [
 			...marked.filter((r) => !freed.has(r.id)),
@@ -377,6 +386,29 @@ syncsUnits(withGlobals(unit.command('prune')))
 			json: changed,
 		})
 	})
+
+/** `unit prune --dry-run`: the stale report (`stale.ts`), with nothing written. */
+async function runStaleReport(ctx: IdContext, format: Format): Promise<void> {
+	const found = await findStale(ctx)
+	const count = (action: StaleFinding['action']) => found.filter((f) => f.action === action).length
+	emit(format, {
+		toon: toonList(
+			'stale',
+			found,
+			[
+				{ key: 'kind', get: (f) => f.kind },
+				{ key: 'handle', get: (f) => f.handle ?? '-' },
+				{ key: 'worktree', get: (f) => f.worktree ?? '-' },
+				{ key: 'activity', get: (f) => f.activity },
+				{ key: 'action', get: (f) => f.action },
+				{ key: 'reason', get: (f) => f.reason },
+			],
+			`${found.length} stale (${count('prune')} prune, ${count('close')} close, ${count('remove')} remove, ${count('keep')} keep)`,
+		),
+		json: found,
+	})
+	if (count('prune') > 0) nextStep('cyberlegion unit prune')
+}
 
 /** What a model/effort/harness field reads when no source set it and the harness's own default applies. */
 const HARNESS_DEFAULT = '(harness default)'

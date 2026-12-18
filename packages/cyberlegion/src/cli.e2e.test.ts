@@ -206,6 +206,58 @@ describe('spec:cyberlegion/unit', () => {
 			expect(store.getAgent('keep1')?.status).toBe('exited')
 		})
 
+		it('prune never marks exited a unit whose session reads working or blocked', () => {
+			const store = new FileStore(space)
+			const rec = {
+				harness: 'claude' as const,
+				cwd: '/w',
+				pane: null,
+				status: 'active',
+				createdAt: '2026-01-01T00:00:00.000Z',
+				lastSeen: '2026-01-01T00:00:00.000Z',
+			}
+			store.putAgent({ ...rec, id: 'busy1', handle: 'busy1', conversation: 'conv-busy' })
+			store.putAgent({ ...rec, id: 'asks1', handle: 'asks1', conversation: 'conv-asks' })
+			store.putAgent({ ...rec, id: 'idle1', handle: 'idle1', conversation: 'conv-idle' })
+			const claude = mkdtempSync(join(tmpdir(), 'cl-claude-'))
+			mkdirSync(join(claude, 'sessions'))
+			for (const [conv, status] of [
+				['conv-busy', 'busy'],
+				['conv-asks', 'waiting'],
+				['conv-idle', 'idle'],
+			]) {
+				const body = JSON.stringify({ pid: process.pid, sessionId: conv, status })
+				writeFileSync(join(claude, 'sessions', `${conv}.json`), body)
+			}
+			const out = legion(['unit', 'prune'], { CLAUDE_CONFIG_DIR: claude })
+			expect(out).toContain('idle1,deleted')
+			expect(out).toContain('1 pruned (1 deleted)')
+			expect(store.getAgent('busy1')?.status).toBe('active')
+			expect(store.getAgent('asks1')?.status).toBe('active')
+		})
+
+		it('prune --dry-run reports what prune would do and changes nothing', () => {
+			const store = new FileStore(space)
+			store.putAgent({
+				id: 'gone1',
+				handle: 'gone1',
+				harness: 'claude',
+				cwd: '/w',
+				pane: null,
+				status: 'active',
+				createdAt: '2026-01-01T00:00:00.000Z',
+				lastSeen: '2026-01-01T00:00:00.000Z',
+			})
+			const before = JSON.stringify(store.getAgent('gone1'))
+			const toon = legion(['unit', 'prune', '--dry-run'])
+			expect(toon).toContain('stale[1]{kind,handle,worktree,activity,action,reason}:')
+			expect(toon).toContain('session-gone,gone1,-,unknown,prune')
+			expect(toon).toContain('1 stale (1 prune, 0 close, 0 remove, 0 keep)')
+			const json = JSON.parse(legion(['unit', 'prune', '--dry-run', '--format', 'json']))
+			expect(json).toMatchObject([{ kind: 'session-gone', id: 'gone1', action: 'prune' }])
+			expect(JSON.stringify(store.getAgent('gone1'))).toBe(before)
+		})
+
 		it('prune releases the lease of an exited unit whose leased worktree has landed and reports it deleted', async () => {
 			const repo = mkdtempSync(join(tmpdir(), 'cl-repo-'))
 			const git = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8' })

@@ -1287,3 +1287,90 @@ Feature: unit registry — register, discover, and prune legion units
     Then it returns only the panes with an agent, each with id, harness, and cwd
     And the scaffold pane with no agent is dropped
 
+  # ── prune spares a session that is still working ──
+
+  Scenario: prune never marks exited a unit whose session reads working or blocked
+    Given three registered units with no pane and a stale last-seen
+    And live claude session files report their conversations busy, waiting, and idle
+    When a session runs unit prune
+    Then the units whose sessions read busy and waiting keep status active
+    And the pruned list includes only the idle unit, as deleted
+
+  # ── prune --dry-run reports stale units and worktrees ──
+
+  Scenario: prune --dry-run reports an active unit whose session is gone, for prune to mark exited
+    Given a registered active unit whose tmux pane the backend no longer lists
+    And a registered active unit whose tmux pane the backend lists
+    When a session runs unit prune --dry-run
+    Then the only finding is the first unit, kind session-gone, action prune
+
+  Scenario: prune --dry-run keeps a unit whose pane is gone while its session reads working or blocked
+    Given two registered active units whose tmux panes the backend no longer lists
+    And live claude session files report their conversations busy and waiting
+    When a session runs unit prune --dry-run
+    Then both findings are kind session-gone with action keep
+    And their activity is "working" and "blocked"
+
+  Scenario: prune --dry-run reports a live idle unit whose branch has merged, for unit close
+    Given a registered active unit holding a lease on a clean worktree whose branch is on the default branch
+    And a live claude session file reports its conversation idle
+    When a session runs unit prune --dry-run
+    Then the only finding is that unit, kind landed-idle, action close, reason "branch merged and the session is idle"
+
+  Scenario: prune --dry-run reports a live idle unit whose pull request was closed, for unit close
+    Given a registered active unit whose worktree branch carries a commit pushed to the remote
+    And the forge lists one pull request for that branch, closed
+    And a live claude session file reports its conversation idle
+    When a session runs unit prune --dry-run
+    Then the only finding is that unit, kind landed-idle, action close, reason "pull request closed and the session is idle"
+
+  Scenario: prune --dry-run reports nothing for a live unit whose pull request is still open
+    Given a registered active unit whose worktree branch carries a commit pushed to the remote
+    And the forge lists a closed and an open pull request for that branch
+    And a live claude session file reports its conversation idle
+    When a session runs unit prune --dry-run
+    Then there is no finding
+
+  Scenario: prune --dry-run keeps a landed unit that is working, blocked, or of unknown activity
+    Given three registered active units on clean worktrees whose branches merged
+    And live claude session files report two of their conversations busy and waiting, and nothing reports the third
+    When a session runs unit prune --dry-run
+    Then all three findings are kind landed-idle with action keep
+    And their activity is "blocked", "unknown", and "working"
+
+  Scenario: prune --dry-run keeps a landed unit whose worktree has uncommitted changes or commits on no remote
+    Given a registered idle unit on a merged worktree with an untracked file
+    And a registered idle unit whose closed pull request's branch carries a commit no remote has
+    When a session runs unit prune --dry-run
+    Then the first is kept for "branch merged, but uncommitted changes"
+    And the second is kept for "pull request closed, but commits on no remote"
+
+  Scenario: prune --dry-run reports an exited unit whose landed worktree prune would release
+    Given a registered exited unit holding a lease on a clean worktree whose branch landed
+    And a registered exited unit with no worktree
+    When a session runs unit prune --dry-run
+    Then the first is kind exited, action prune, reason "its work landed: prune releases its lease"
+    And the second is kind exited, action prune, reason "it leaves no work on disk"
+
+  Scenario: prune --dry-run reports a worktree no unit holds, removable only when clean, landed, pushed, and idle
+    Given linked worktrees under the repository's worktrees folder that no unit record names
+    And one is unleased and clean, one is leased to a unit with no record, one has uncommitted changes, and one has a live session inside
+    When a session runs unit prune --dry-run
+    Then the unleased clean one is action remove, reason "clean, landed, and unleased"
+    And the one leased to a missing unit is action remove, naming its holder and that the lease must be released first
+    And the dirty one is action keep, reason "uncommitted changes"
+    And the occupied one is action keep, reason "a live session works inside"
+
+  Scenario: prune --dry-run changes no record
+    Given a registered active unit whose pane is gone and a registered exited unit holding a landed lease
+    When a session runs unit prune --dry-run
+    Then both units' record files are byte-identical to before
+
+  Scenario: prune --dry-run reports what prune would do and changes nothing
+    Given a registered active unit with no pane and a stale last-seen
+    When a session runs unit prune --dry-run
+    Then the TOON list has fields kind, handle, worktree, activity, action, and reason
+    And it lists the unit as session-gone with activity unknown and action prune
+    And the aggregate reads "1 stale (1 prune, 0 close, 0 remove, 0 keep)"
+    And the unit's record is unchanged
+
