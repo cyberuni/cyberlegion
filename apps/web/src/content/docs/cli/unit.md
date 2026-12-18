@@ -80,9 +80,10 @@ List the addressable units. Also available as the top-level alias `cyberlegion w
 | `--reconcile` | live-probe the current mux: cull dead-pane records and adopt unbound harness-bearing panes before listing |
 | `--same-server` | only units whose pane is on the caller's multiplexer server: the same herdr session, or the same tmux server |
 
-Output: a `units` table (`id`, `handle`, `harness`, `status`, `pane`, `shared`). `shared` is the
+Output: a `units` table (`id`, `handle`, `harness`, `status`, `activity`, `pane`, `shared`).
+`activity` is what the unit's session is doing now (see [Activity](#activity)). `shared` is the
 root of the unit's [shared worktree](#shared-worktree), or `-` when it has none. `--format json`
-lists the full records. Suggests `unit register` as a next step when the list is empty.
+lists the full records, each with its `activity`. Suggests `unit register` as a next step when the list is empty.
 
 A unit's pane record names the multiplexer server its pane lives on (`server`) and that server's
 session name (`session`). For herdr the server is the session's socket (`$HERDR_SOCKET_PATH`) and the
@@ -102,7 +103,7 @@ already carries. A unit with no `conversation` in `--format json` has none known
 ## prune
 
 ```sh
-npx cyberlegion unit prune
+npx cyberlegion unit prune [--dry-run]
 ```
 
 Mark dead units exited, then delete every exited unit that leaves no work on disk: its record, brief,
@@ -112,10 +113,41 @@ nobody. An exited unit whose worktree is still on disk is kept for [`close`](#cl
 exited unit that only [shares a worktree](#shared-worktree) is kept while it is the last record
 pointing at that worktree, the worktree is still on disk, and its work has not landed (the checkout is
 dirty, or its branch has not landed on the default branch), so the work is never left with nothing
-pointing at it. A `stopped` unit is never marked or deleted.
+pointing at it. A `stopped` unit is never marked or deleted. A unit whose session reads `working`
+or `blocked` (see [Activity](#activity)) is never marked exited, and its lease is never released,
+however its pane looks.
 
-Output: a `pruned` table (`id`, `handle`, `pruned`) and a `<N> pruned (<M> deleted)` line. `pruned`
-is `exited` for a unit marked and kept, `deleted` for one removed.
+Output: a `pruned` table (`id`, `handle`, `pruned`, `lease`) and a `<N> pruned (<M> deleted)` line.
+`pruned` is `exited` for a unit marked and kept, `deleted` for one removed.
+
+### prune --dry-run
+
+`--dry-run` changes nothing. It reports every unit and worktree that holds resources but no longer
+does work, what would clean each up, and why anything is kept. It writes no record and touches no
+worktree, so a sweep or a person can look before anything is removed.
+
+| `kind` | What it is |
+|---|---|
+| `session-gone` | an active unit whose session prune would judge gone |
+| `exited` | a unit already marked exited, judged as prune would judge it |
+| `landed-idle` | a live unit whose own worktree's work has landed: its branch merged, or every pull request for it closed (one `gh pr list` per repository) |
+| `orphan-worktree` | a linked worktree under `<repo>.worktrees/` that no unit record names, in any repository a unit's worktree is in |
+
+| `action` | Meaning |
+|---|---|
+| `prune` | `unit prune` does it now |
+| `close` | [`unit close`](#close) would; prune never ends a live session or removes a worktree |
+| `remove` | nothing needs the worktree; no cyberlegion command removes a worktree no unit holds |
+| `keep` | it must stay; `reason` says why |
+
+Nothing that may still be working is offered for cleanup. A unit whose activity is `working` or
+`blocked` is `keep`, and so is a live unit of `unknown` activity. So is a worktree with uncommitted
+changes, commits that no remote has, a live agent session inside, or work that has not landed. A
+fact that cannot be read keeps what depends on it.
+
+Output: a `stale` table (`kind`, `handle`, `worktree`, `activity`, `action`, `reason`) and a
+`<N> stale (<p> prune, <c> close, <r> remove, <k> keep)` line. `--format json` adds `id` and
+`branch`. Library callers get the same report as `findStale`.
 
 ## spawn
 
@@ -361,7 +393,7 @@ npx cyberlegion unit show <ref> [--format json]
 ```
 
 The read-only runtime view for dashboards and controllers. Output: `id`, `handle`, `harness`,
-`status` (as recorded), `liveness` (probed now), `pane`, `cwd`, `worktree`, `shared` (the
+`status` (as recorded), `liveness` (probed now), `activity` (read now, see [Activity](#activity)), `pane`, `cwd`, `worktree`, `shared` (the
 [shared worktree](#shared-worktree)'s root, `-` when none; `sharedWorktree` under `--format json`), `lastSeen` (as
 recorded), and `controls`. `show` writes nothing, so any number of clients can watch and reconnect
 without owning anything, and closing a client leaves every runtime running.
@@ -378,6 +410,27 @@ without owning anything, and closing a client leaves every runtime running.
 display name. `focus`/`nudge`/`read` appear only when the unit is `live`, and `clear` needs a
 harness with an honest reset. `stop` needs a known pane, `restart` a runtime that is not `exited`, a
 launchable harness, and an existing cwd, and `rebind` a `stopped`, `exited`, or `gone` runtime.
+
+### Activity
+
+`activity` says what a unit's session is doing now. It is read, never recorded, and never guessed.
+
+| `activity` | Meaning |
+|---|---|
+| `working` | mid-turn |
+| `idle` | waiting for its next prompt |
+| `blocked` | waiting on a person, such as a permission prompt |
+| `done` | finished a turn nobody has looked at yet (herdr's word) |
+| `unknown` | no source reports the session; never read as `idle` |
+
+The harness's own word comes first. A Claude Code unit is read from Claude's session file for the
+conversation the unit records (`$CLAUDE_CONFIG_DIR/sessions/<pid>.json`, else
+`~/.claude/sessions`). That works under any multiplexer or none: `busy` reads `working` and
+`waiting` reads `blocked`. A file counts only while its process is the one that wrote it, since
+files outlive their sessions and pids are reused. Then comes herdr's per-pane agent status, which
+herdr keeps for every harness it integrates with (Claude, Codex, Cursor, Grok). It is matched by the
+unit's terminal id, so a moved pane still answers. tmux has no agent feed, and Codex, Cursor, and
+Grok write no status of their own, so on tmux or outside a multiplexer those units read `unknown`.
 
 ### Backend recovery
 
