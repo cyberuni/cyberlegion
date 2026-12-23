@@ -367,7 +367,7 @@ help-and-error.
 |---|---|
 | Actor / goal | A maintainer wants dead units out of the addressable set, and the registry to hold only units that are live or still have work on disk. |
 | Trigger | `unit prune [--dry-run]` |
-| Outcome | Every non-exited record whose session is gone becomes `exited`, unless its session reads `working` or `blocked`. Then every exited unit that leaves no work on disk is deleted: its record, brief, mailbox, and the pane pointer that still names it. Then every exited unit that holds a worktree lease on a worktree whose work has landed has that lease released and is deleted the same way. Only the records it changed are returned, each tagged `exited` (marked and kept) or `deleted`, with the lease outcome (`released`, `lost`, or `-`), as a TOON list plus a `<N> pruned (<M> deleted)` aggregate. |
+| Outcome | Every non-exited record whose session is gone becomes `exited`, unless its session reads `working` or `blocked`. Then every exited unit that leaves no work on disk is deleted: its record, brief, mailbox, and the pane pointer that still names it. Then every exited unit that holds a worktree lease on a worktree whose work has landed has that lease released and is deleted the same way. Only the records it changed are returned, each tagged `exited` (marked and kept) or `deleted`, with the lease outcome (`released`, `lost`, or `-`). Last, every lease whose holder has no unit record is released or reported as kept. One TOON list, `pruned[N]{id,handle,pruned,lease,worktree,reason}:`, plus a `<N> pruned (<M> deleted)` aggregate, followed by `, <L> unrecorded leases (<K> kept)` when there are any. |
 
 **Why an exited unit is deleted.** Nothing revives one: the multiplexer resumes the agents it
 restores (herdr relaunches each Claude pane with `--resume <session id>`), `unit restart` takes only
@@ -418,6 +418,31 @@ retry. A release that finds the lock no longer carries this unit's lease reports
 deletes the record: the worktree is clean and landed, so nothing is orphaned. Prune never removes
 the checkout or its branch. Library callers get this pass as `releaseExitedLeases`; `prune` alone
 does not release anything.
+
+**A lease whose holder has no unit record is released once its work has landed.** Once a record is
+gone, only the worktree's lock still names the lease, and no other pass would ever free it
+(cyberfleet#237). Prune searches the repository it runs in and every repository a record names, read
+before anything is deleted. A lock counts when it is the worktree library's lease, under its current
+tag or the old `@cyberuni/agent-harness` one, and its holder is `cyberlegion:<id>` with no record for
+`<id>`. A plain `git worktree lock` and another tool's lease are not cyberlegion's and are never
+listed. The lease is released only when every one of these holds, and is otherwise reported `kept`
+with the first one that fails:
+
+- the worktree is linked, never the primary checkout, and its checkout is on disk;
+- no record points at it, owned or shared;
+- it is clean (the spawn marker aside), and git can tell;
+- its work has landed, by the library's `merged` judgment;
+- HEAD carries no commit that is on no remote, unless the default branch already holds it, as an
+  ancestor or as a squash of the branch. A branch whose remote branch is gone counts as landed for the
+  library even with later, never-pushed commits, and this keeps those;
+- the lease was taken 15 minutes ago or more: `unit spawn` takes it before it saves the record;
+- no live session works inside (the library's process probe), and the probe can tell.
+
+Only the lease is released: the checkout and the branch stay. A pass after a release finds nothing to
+do. A release that finds the lease already gone reports `lost`. A prune over an isolated hub
+(`--space`, `$CYBERLEGION_ROOT`) has no record of the units outside it, so a holder recorded in the
+global hub counts as recorded. A holder recorded only in some other hub cannot be seen; the rules
+above are what protect it. Library callers get this pass as `releaseOrphanLeases`.
 
 A record is judged dead when its pane is gone, or — for a record with **no pane** — when its
 `lastSeen` is older than the staleness window. Liveness is checked **against the pane's own
@@ -495,15 +520,16 @@ A finding is one of four **kinds**:
 4. **`orphan-worktree`** — a linked worktree under its repository's `<repo>.worktrees/` folder that no
    unit record names, owned or shared, in any repository a unit's worktree is in. A worktree locked by
    anything but the library's lease (a person, another tool) is not cyberlegion's to judge and is left
-   out; so is one leased to a holder whose record exists.
+   out; so is one leased to a holder whose record exists. The report also reads the repository it
+   runs in.
 
 Each carries the unit's **activity** (`unknown` for an orphan worktree) and an **action**:
 
 | action | meaning |
 |---|---|
-| `prune` | `unit prune` does it now: marks a gone session exited, deletes an exited unit with no work on disk, or releases the lease of an exited unit whose work landed. |
+| `prune` | `unit prune` does it now: marks a gone session exited, deletes an exited unit with no work on disk, releases the lease of an exited unit whose work landed, or releases a `cyberlegion:<id>` lease no record holds. |
 | `close` | `unit close <handle>` would: prune never ends a live session or removes a worktree. A landed, clean, pushed, `idle` or `done` unit, or an exited unit whose unleased worktree landed. |
-| `remove` | nothing needs the worktree: clean, landed, no commit on no remote, no live session inside (the library's process probe), and unleased, or leased to a holder no record carries. No cyberlegion command removes a worktree no unit holds; this report is read-only first. A worktree whose checkout is gone is `remove` too: `git worktree prune` clears it. |
+| `remove` | nothing needs the worktree: clean, landed, no commit on no remote, no live session inside (the library's process probe), and unleased, or under a lease of another holder that no record carries. No cyberlegion command removes a worktree no unit holds; this report is read-only first. A worktree whose checkout is gone is `remove` too: `git worktree prune` clears it. |
 | `keep` | it must stay; `reason` says why. |
 
 **The never-touch rules** decide `keep` before any other action:
@@ -515,6 +541,9 @@ Each carries the unit's **activity** (`unknown` for an orphan worktree) and an *
   --remotes`), or one git cannot answer for;
 - a worktree a live agent session works in, or one the process probe cannot read;
 - a worktree whose work has not landed.
+
+An orphan worktree under a `cyberlegion:<id>` lease with no record is judged by prune's own test:
+`prune` when prune would release the lease, else `keep` with prune's reason.
 
 An `exited` finding mirrors what `unit prune` does with that unit, so its `prune` actions are exactly
 the units prune would delete or release; the rest are `keep` with prune's own reason (another record
@@ -886,11 +915,18 @@ graph TD
   RL2 -- no --> RLK
   RL2 -- yes --> RL3["release the lease through the worktree library"]
   RL3 --> RLX["delete record, brief, mailbox; return it as deleted, with released or lost"]
+  RLK --> OL0
+  RLX --> OL0
+  OL0{"per linked worktree, after every record: a cyberlegion lease whose holder has no record?"}
+  OL0 -- no --> OLS["not listed"]
+  OL0 -- yes --> OL1{"clean, landed, pushed or on the default branch, unnamed by any record, leased 15 minutes or more, and no session inside?"}
+  OL1 -- no --> OLK["keep the lease; return it as kept, with the reason"]
+  OL1 -- yes --> OL2["release the lease; return it as released or lost"]
 ```
 
 The result is the reconcile changes plus every `PRX` tagged `exited`, except those `PDX` deleted,
 plus every `PDX` tagged `deleted`, plus every `RLX` tagged `deleted` with its lease outcome (a unit
-marked exited and then released is listed once, as `RLX`), printed with a `<N> pruned (<M> deleted)`
+marked exited and then released is listed once, as `RLX`), plus every `OLK` and `OL2`, printed with a `<N> pruned (<M> deleted)`
 aggregate.
 
 ### reconcile
@@ -1198,6 +1234,19 @@ adapters.
 | `RL1 -- yes` | an exited unit leasing a landed worktree another record shares | `prune keeps the lease of an exited unit while another record still points at its worktree` |
 | `RL3` lost | an exited landed unit whose lock no longer carries its lease | `prune deletes an exited landed unit whose lease is no longer held, reporting it lost` |
 | `RL3` throws | an exited landed unit whose release throws | `prune leaves everything in place when releasing the lease throws` |
+| `OL2` | a no-record lease on a clean, landed worktree | `prune releases a landed, clean lease whose holder has no record, keeping checkout and branch` |
+| `OL2` old tag | the same lease written under `@cyberuni/agent-harness` | `prune releases a no-record lease written under the old library tag` |
+| `OL2` other repo | no-record lease in a repository a record names | `prune finds a no-record lease through the repository of a unit it has a record of` |
+| `OL2` squash | a squash-merged branch whose remote branch is gone | `prune releases a no-record lease whose branch was squash-merged and deleted on the remote` |
+| `OL0 -- no` recorded | a lease whose holder has a record here or in the global hub | `prune leaves a lease whose holder has a record` |
+| `OL0 -- no` foreign | another holder's lease, a plain lock | `prune never touches a lease that is not cyberlegion's, or a plain git lock` |
+| `OL1 -- no` dirty | uncommitted changes | `prune keeps a no-record lease on a worktree with uncommitted changes` |
+| `OL1 -- no` unmerged | a commit main lacks | `prune keeps a no-record lease whose work has not landed` |
+| `OL1 -- no` unpushed | a never-pushed commit, remote branch gone | `prune keeps a no-record lease with a commit that was never pushed` |
+| `OL1 -- no` occupied | a session inside, or an unreadable probe | `prune keeps a no-record lease while a session works inside or when that cannot be told` |
+| `OL1 -- no` young | a lease taken just now | `prune keeps a no-record lease taken in the last 15 minutes` |
+| `OL1 -- no` shared | another record points at the worktree | `prune keeps a no-record lease on a worktree another unit points at` |
+| `OL2` lost | the lock no longer carries the lease | `prune reports a no-record lease that is no longer held as lost` |
 | `PRT3` via `sessionLive` | a herdr record with a terminal id, herdr listing that terminal under a new pane id | `sessionLive reads a unit whose herdr pane moved as live` |
 
 ### unit who --reconcile

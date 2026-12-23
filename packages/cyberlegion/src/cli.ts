@@ -55,6 +55,7 @@ import {
 } from './message.ts'
 import { normalizeMuxEnv } from './mux-env.ts'
 import { selectSessionAdapter } from './mux-select.ts'
+import { leaseRepos, releaseOrphanLeases } from './orphan-lease.ts'
 import { emit, type Format, fail, nextStep, toonList, toonObject } from './output.ts'
 import { projectAddress, syncCynapse } from './participants.ts'
 import { resolveRoot } from './paths.ts'
@@ -351,7 +352,7 @@ syncsUnits(withGlobals(unit.command('who')))
 
 syncsUnits(withGlobals(unit.command('prune')))
 	.description(
-		'mark dead units exited, delete exited units that leave no work on disk, and release the worktree lease of exited units whose work has landed',
+		'mark dead units exited, delete exited units that leave no work on disk, and release the worktree lease of exited units and of holders with no unit record once the work has landed',
 	)
 	.option(
 		'--dry-run',
@@ -362,6 +363,8 @@ syncsUnits(withGlobals(unit.command('prune')))
 		if (opts.dryRun) return runStaleReport(ctx, formatOf(opts))
 		touch(ctx)
 		const landed = await landedWorktrees(ctx)
+		// Read before anything is deleted, or a repository only those records named drops out.
+		const repos = await leaseRepos(ctx, process.cwd())
 		const read = readActivity(ctx, listAgents(ctx.store))
 		const busy = (rec: AgentRecord) => ['working', 'blocked'].includes(activityOf(rec, read))
 		const marked = prune(ctx, { landed, busy })
@@ -371,25 +374,52 @@ syncsUnits(withGlobals(unit.command('prune')))
 			...marked.filter((r) => !freed.has(r.id)),
 			...released,
 		]
+		const orphaned = await releaseOrphanLeases(ctx, { repos, isRecorded: recordedInGlobalHub() })
+		const rows: PruneRow[] = [
+			...changed.map((r) => ({ id: r.id, handle: r.handle, pruned: r.pruned, lease: r.lease })),
+			...orphaned.map((o) => ({ ...o, handle: '-', pruned: '-' })),
+		]
+		const leases = orphaned.length
+			? `, ${orphaned.length} unrecorded leases (${orphaned.filter((o) => o.lease === 'kept').length} kept)`
+			: ''
 		emit(formatOf(opts), {
 			toon: toonList(
 				'pruned',
-				changed,
+				rows,
 				[
 					{ key: 'id', get: (a) => a.id },
 					{ key: 'handle', get: (a) => a.handle },
 					{ key: 'pruned', get: (a) => a.pruned },
 					{ key: 'lease', get: (a) => a.lease ?? '-' },
+					{ key: 'worktree', get: (a) => a.worktree ?? '-' },
+					{ key: 'reason', get: (a) => a.reason ?? '-' },
 				],
-				`${changed.length} pruned (${changed.filter((a) => a.pruned === 'deleted').length} deleted)`,
+				`${changed.length} pruned (${changed.filter((a) => a.pruned === 'deleted').length} deleted)${leases}`,
 			),
-			json: changed,
+			json: [...changed, ...orphaned.map((o) => ({ ...o, pruned: '-' }))],
 		})
 	})
 
+/** One line of `unit prune`: a record it changed, or a lease no record holds. */
+interface PruneRow {
+	id: string
+	handle: string
+	pruned: string
+	lease?: string | undefined
+	worktree?: string
+	reason?: string
+}
+
+/** Whether the global hub has a record for a holder. A prune over an isolated hub (`--space`) has no
+ * record of the units in it, and their leases are not its to release. */
+function recordedInGlobalHub(): (id: string) => boolean {
+	const ids = new Set(listAgents(new FileStore(resolveRoot({ env: {} }))).map((u) => u.id))
+	return (id) => ids.has(id)
+}
+
 /** `unit prune --dry-run`: the stale report (`stale.ts`), with nothing written. */
 async function runStaleReport(ctx: IdContext, format: Format): Promise<void> {
-	const found = await findStale(ctx)
+	const found = await findStale(ctx, { from: process.cwd(), isRecorded: recordedInGlobalHub() })
 	const count = (action: StaleFinding['action']) => found.filter((f) => f.action === action).length
 	emit(format, {
 		toon: toonList(

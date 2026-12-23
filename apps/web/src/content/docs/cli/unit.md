@@ -117,8 +117,24 @@ pointing at it. A `stopped` unit is never marked or deleted. A unit whose sessio
 or `blocked` (see [Activity](#activity)) is never marked exited, and its lease is never released,
 however its pane looks.
 
-Output: a `pruned` table (`id`, `handle`, `pruned`, `lease`) and a `<N> pruned (<M> deleted)` line.
-`pruned` is `exited` for a unit marked and kept, `deleted` for one removed.
+Prune also releases worktree leases that have outlived their unit:
+
+- an exited unit's lease on its own worktree, once that work has landed and the checkout is clean; the
+  unit is deleted with it;
+- a `cyberlegion:<id>` lease whose `<id>` has no unit record at all, in the repository you run prune in
+  or any repository a unit record names.
+
+A lease with no record is released only when its worktree is clean, its work has landed, HEAD has no
+commit that is neither on a remote nor on the default branch, no unit points at it, the lease is at
+least 15 minutes old, and no live session works inside. Otherwise it is reported as `kept` with the
+reason. Only the lease is released: the checkout and branch stay. Another tool's lease and a plain
+`git worktree lock` are never touched. With `--space`, holders recorded in the global hub count as
+recorded; holders in any other hub cannot be seen.
+
+Output: a `pruned` table (`id`, `handle`, `pruned`, `lease`, `worktree`, `reason`) and a
+`<N> pruned (<M> deleted)` line, which counts unrecorded leases separately. `pruned` is `exited` for a
+unit marked and kept, `deleted` for one removed, and `-` for a lease with no unit. `lease` is
+`released`, `lost`, `kept`, or `-`.
 
 ### prune --dry-run
 

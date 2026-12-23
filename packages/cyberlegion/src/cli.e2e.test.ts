@@ -1,7 +1,7 @@
 import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { acquire } from 'cyber-agentkit/worktrees'
 import { openStore } from 'cynapse'
@@ -67,6 +67,9 @@ function legionAt(hub: string, args: string[], env: NodeJS.ProcessEnv = {}): str
 	// --space is defined on each leaf subcommand, not the root program, so it must follow the
 	// group/verb tokens rather than precede them.
 	return execFileSync('node', [BIN, ...args, '--space', hub], {
+		// Outside any repository: `unit prune` reclaims leases in the repository it runs in, and this
+		// package's own checkout holds real ones that an empty test hub has no record of.
+		cwd: dirname(hub),
 		encoding: 'utf8',
 		env: baseEnv(env),
 	})
@@ -89,6 +92,7 @@ function legionOut(
 	status: number | null
 } {
 	const res = spawnSync('node', [BIN, ...args, '--space', space], {
+		cwd: dirname(space),
 		encoding: 'utf8',
 		env: baseEnv(env),
 	})
@@ -288,6 +292,28 @@ describe('spec:cyberlegion/unit', () => {
 			expect(out).toContain('1 pruned (1 deleted)')
 			expect(store.getAgent('done1')).toBeUndefined()
 			expect(existsSync(lockFile)).toBe(false)
+			expect(existsSync(lease.worktree)).toBe(true)
+		})
+
+		it('prune releases a landed lease no unit record holds, in the repository it runs in', async () => {
+			const repo = mkdtempSync(join(tmpdir(), 'cl-repo-'))
+			const git = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8' })
+			git(repo, 'init', '-q', '-b', 'main')
+			git(repo, '-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '--allow-empty', '-m', 'init')
+			const lease = await acquire({ primaryRoot: repo, holder: 'cyberlegion:nobody1', branch: 'nobody1' })
+			const lockFile = join(git(lease.worktree, 'rev-parse', '--path-format=absolute', '--git-dir').trim(), 'locked')
+			const taken = new Date(Date.now() - 60 * 60 * 1000)
+			utimesSync(lockFile, taken, taken)
+
+			const out = execFileSync('node', [BIN, 'unit', 'prune', '--space', space], {
+				cwd: repo,
+				encoding: 'utf8',
+				env: baseEnv({ HOME: dirname(space) }),
+			})
+
+			// The process probe cannot be faked here, so either outcome of it is a report of this lease.
+			expect(out).toContain('nobody1,-,-,')
+			expect(out).toContain('0 pruned (0 deleted), 1 unrecorded leases')
 			expect(existsSync(lease.worktree)).toBe(true)
 		})
 

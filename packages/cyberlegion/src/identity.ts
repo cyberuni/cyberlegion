@@ -1023,7 +1023,7 @@ function rebindToCaller(ctx: IdContext, rec: AgentRecord): void {
 	ctx.store.putPaneIndex(cur.pane, rec.id)
 }
 
-const STALE_MS = 15 * 60 * 1000
+export const STALE_MS = 15 * 60 * 1000
 
 /** Standing and service records have no session of their own, so nothing about a pane or a timer
  * can declare them dead. */
