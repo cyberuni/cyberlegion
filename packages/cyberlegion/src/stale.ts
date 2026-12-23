@@ -4,7 +4,6 @@ import {
 	primaryRoot as libraryPrimaryRoot,
 	listWorktrees,
 	normalizeWorktreePath,
-	occupants,
 	parseLeaseReason,
 	type WorktreeEntry,
 	worktreesDir,
@@ -23,6 +22,7 @@ import {
 	type SessionProbe,
 	sessionGone,
 } from './identity.ts'
+import { commitsOnNoRemote, libraryOccupied, orphanKeepReason, orphanLease } from './orphan-lease.ts'
 import { asyncExec, LEASE_IGNORE, leaseHolder } from './worktree-lease.ts'
 
 /**
@@ -65,6 +65,10 @@ export interface StaleOptions {
 	/** Whether a live agent session works inside a worktree; `undefined` when it cannot be told.
 	 * Defaults to the worktree library's process probe. */
 	occupied?: (root: string) => Promise<boolean | undefined>
+	/** A folder whose repository is read too, since every record naming it may be gone. */
+	from?: string
+	/** Whether a lease holder has a record outside this hub. */
+	isRecorded?: (id: string) => boolean
 }
 
 /** One repository's worktrees, keyed by normalized root, and its pull requests, read at most once. */
@@ -90,7 +94,7 @@ export async function findStale(ctx: IdContext, options: StaleOptions = {}): Pro
 	const activity = readActivity(ctx, units)
 	const pullRequests = options.pullRequests ?? ghPullRequestStates(exec)
 	const occupied = options.occupied ?? libraryOccupied
-	const repos = await readRepos(ctx, units)
+	const repos = await readRepos(ctx, units, options.from)
 	const repoOf = (root: string) => repos.byRoot.get(resolve(root))
 	const unpushed = (root: string) => commitsOnNoRemote(exec, root)
 	const findings: StaleFinding[] = []
@@ -132,7 +136,7 @@ export async function findStale(ctx: IdContext, options: StaleOptions = {}): Pro
 		findings.push({ ...base, kind: 'landed-idle', ...(await liveVerdict(entry, act, landed, unpushed)) })
 	}
 
-	for (const repo of repos.list) findings.push(...(await orphans(ctx, repo, unpushed, occupied)))
+	for (const repo of repos.list) findings.push(...(await orphans(ctx, repo, unpushed, occupied, options.isRecorded)))
 	return findings
 }
 
@@ -196,6 +200,7 @@ async function orphans(
 	repo: Repo,
 	unpushed: (root: string) => boolean,
 	occupied: (root: string) => Promise<boolean | undefined>,
+	isRecorded: StaleOptions['isRecorded'],
 ): Promise<StaleFinding[]> {
 	const folder = await normalizeWorktreePath(worktreesDir(repo.primary)).catch(() => worktreesDir(repo.primary))
 	const named = new Set<string>()
@@ -227,6 +232,16 @@ async function orphans(
 		}
 		const held = lease ? `, leased by ${lease.holder}, which no unit carries` : ''
 		const keep = (reason: string): StaleFinding => ({ ...base, activity, action: 'keep', reason: `${reason}${held}` })
+		// A cyberlegion lease no record holds is `unit prune`'s to release, by prune's own test.
+		if (orphanLease(ctx, entry, isRecorded)) {
+			const reason = await orphanKeepReason(ctx, repo.primary, entry, occupied)
+			found.push(
+				reason
+					? keep(reason)
+					: { ...base, activity, action: 'prune', reason: `its work landed${held}: prune releases it` },
+			)
+			continue
+		}
 		if (entry.dirty !== false) {
 			found.push(keep(dirtyReason(entry)))
 			continue
@@ -262,21 +277,28 @@ function dirtyReason(entry: WorktreeEntry | undefined): string {
 async function readRepos(
 	ctx: IdContext,
 	units: readonly AgentRecord[],
+	from?: string,
 ): Promise<{ list: Repo[]; byRoot: Map<string, Repo> }> {
 	const exec = asyncExec(ctx.exec ?? realExec)
 	const byPrimary = new Map<string, Repo>()
 	const byRoot = new Map<string, Repo>()
+	const read = async (primary: string): Promise<Repo> => {
+		let repo = byPrimary.get(primary)
+		if (!repo) {
+			const listed = await listWorktrees({ primaryRoot: primary, exec, ignore: LEASE_IGNORE }).catch(() => [])
+			repo = { primary, entries: new Map(listed.map((e) => [e.root, e])) }
+			byPrimary.set(primary, repo)
+		}
+		return repo
+	}
+	const here = from ? await libraryPrimaryRoot({ from, exec }).catch(() => undefined) : undefined
+	if (here) await read(here)
 	for (const unit of units) {
 		for (const checkout of [unit.worktree, unit.sharedWorktree]) {
 			if (!checkout?.root || !existsSync(checkout.root)) continue
 			const primary = await libraryPrimaryRoot({ from: checkout.root, exec }).catch(() => checkout.primaryRoot)
 			if (!primary) continue
-			let repo = byPrimary.get(primary)
-			if (!repo) {
-				const listed = await listWorktrees({ primaryRoot: primary, exec, ignore: LEASE_IGNORE }).catch(() => [])
-				repo = { primary, entries: new Map(listed.map((e) => [e.root, e])) }
-				byPrimary.set(primary, repo)
-			}
+			const repo = await read(primary)
 			const normalized = await normalizeWorktreePath(checkout.root).catch(() => resolve(checkout.root))
 			const entry = repo.entries.get(normalized)
 			// Key the entry by the recorded root too, so a lookup by the record's own path finds it.
@@ -285,13 +307,6 @@ async function readRepos(
 		}
 	}
 	return { list: [...byPrimary.values()], byRoot }
-}
-
-/** Whether HEAD at `root` carries a commit no remote-tracking branch has. A repository git cannot
- * answer for counts as carrying one. */
-function commitsOnNoRemote(exec: NonNullable<IdContext['exec']>, root: string): boolean {
-	const out = exec('git', ['-C', root, 'rev-list', '--count', 'HEAD', '--not', '--remotes'])
-	return out === null || Number(out.trim()) !== 0
 }
 
 /** The pull request states of one repository's branches, from one `gh pr list`. */
@@ -324,10 +339,4 @@ export function ghPullRequestStates(exec: NonNullable<IdContext['exec']>): PullR
 			return undefined
 		}
 	}
-}
-
-/** The worktree library's process probe: whether a live agent session works inside. */
-async function libraryOccupied(root: string): Promise<boolean | undefined> {
-	const sessions = await occupants(root).catch(() => undefined)
-	return sessions === undefined ? undefined : sessions.length > 0
 }

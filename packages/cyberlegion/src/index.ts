@@ -42,6 +42,7 @@ export type { InboxItem, InboxQuery, SendInput } from './message.ts'
 export { ack, deleteMessage, inbox, peek, resolveBody, send } from './message.ts'
 // ── Mux (the pane layer, ADR-0024/ADR-0021 — mechanism is the cyber-mux package) ─────────────────
 export { selectSessionAdapter } from './mux-select.ts'
+export { type OrphanLease, type OrphanLeaseOptions, releaseOrphanLeases } from './orphan-lease.ts'
 // ── AXI output helpers (so a sibling emits the same TOON/next-step contract) ─────────────────────
 export type { Format } from './output.ts'
 export { emit, fail, nextStep, toonList, toonObject } from './output.ts'

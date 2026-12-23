@@ -235,8 +235,8 @@ importers:
   packages/cyberlegion:
     dependencies:
       cyber-agentkit:
-        specifier: ^2.27.0
-        version: 2.27.0
+        specifier: ^2.28.0
+        version: 2.29.0
       cyber-mux:
         specifier: 0.13.0
         version: 0.13.0
@@ -2092,8 +2092,8 @@ packages:
     resolution: {integrity: sha512-0LrrStPOdJj+SPCCrGhzryycLjwcgUSHBtxNA8aIDxf0GLsRh1cKYhB00Gd1lDOS4yGH69+SNn13+TWbVHETFQ==}
     engines: {node: ^10 || ^12.20.0 || ^14.13.0 || >=15.0.0, npm: '>=7.0.0'}
 
-  cyber-agentkit@2.27.0:
-    resolution: {integrity: sha512-YdSr4lkMvQIiWywD+P8hqYDaJAnGJ/zlk3J68XEHQnwRYAInqIPiz3h4/DxoYm+wlJJ0fkisw5JmRdR5xdwkPw==}
+  cyber-agentkit@2.29.0:
+    resolution: {integrity: sha512-FqdrgIwYgQx4oqasbP6nOVDQ5QeBsp6Rigl686iwTPz4knxfoYqOTv/PDDeE6kHXE2vpc9yW/ZiFZcNpPUkIvg==}
     engines: {node: ^22.12 || >=24}
     hasBin: true
     peerDependencies:
@@ -4840,11 +4840,11 @@ snapshots:
     dependencies:
       css-tree: 2.2.1
 
-  cyber-agentkit@2.27.0: {}
+  cyber-agentkit@2.29.0: {}
 
   cyber-mux@0.13.0:
     dependencies:
-      cyber-agentkit: 2.27.0
+      cyber-agentkit: 2.29.0
 
   cyber-sdd@0.8.0: {}
 

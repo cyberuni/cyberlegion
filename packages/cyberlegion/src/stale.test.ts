@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { acquire, release } from 'cyber-agentkit/worktrees'
@@ -102,6 +102,12 @@ async function leasedUnit(id: string, over: Partial<AgentRecord> = {}): Promise<
 	})
 }
 
+function ageLock(root: string): void {
+	const gitDir = git(root, 'rev-parse', '--path-format=absolute', '--git-dir').trim()
+	const taken = new Date(NOW - 60 * 60 * 1000)
+	utimesSync(join(gitDir, 'locked'), taken, taken)
+}
+
 const row = (f: StaleFinding) => [f.kind, f.handle ?? f.worktree, f.action]
 
 describe('spec:cyberlegion/unit/registry — prune --dry-run reports stale units and worktrees', () => {
@@ -191,11 +197,13 @@ describe('spec:cyberlegion/unit/registry — prune --dry-run reports stale units
 	it('prune --dry-run reports a worktree no unit holds, removable only when clean, landed, pushed, and idle', async () => {
 		// Acquire every slot before releasing any, since acquire recycles a released, landed slot.
 		const free = await acquire({ primaryRoot: primary, holder: 'someone', branch: 'free' })
-		await acquire({ primaryRoot: primary, holder: leaseHolder('deadbeef'), branch: 'orphaned' })
+		const orphaned = await acquire({ primaryRoot: primary, holder: leaseHolder('deadbeef'), branch: 'orphaned' })
 		const dirty = await acquire({ primaryRoot: primary, holder: 'someone', branch: 'messy' })
 		const busy = await acquire({ primaryRoot: primary, holder: 'someone', branch: 'busy' })
 		await leasedUnit('anchor', { status: 'stopped' })
 		for (const lease of [free, dirty, busy]) await release(lease)
+		// A lease this old is past the window a spawn may still be recording its unit in.
+		ageLock(orphaned.worktree)
 		writeFileSync(join(dirty.worktree, 'wip.txt'), 'wip')
 		const found = await stale({ ...noForge, occupied: async (root) => root === busy.worktree })
 		expect(found.map((f) => [f.kind, f.branch, f.action, f.reason])).toEqual([
@@ -203,8 +211,8 @@ describe('spec:cyberlegion/unit/registry — prune --dry-run reports stale units
 			[
 				'orphan-worktree',
 				'orphaned',
-				'remove',
-				'clean and landed, leased by cyberlegion:deadbeef, which no unit carries: release the lease, then remove it',
+				'prune',
+				'its work landed, leased by cyberlegion:deadbeef, which no unit carries: prune releases it',
 			],
 			['orphan-worktree', 'messy', 'keep', 'uncommitted changes'],
 			['orphan-worktree', 'busy', 'keep', 'a live session works inside'],

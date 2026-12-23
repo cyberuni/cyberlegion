@@ -409,6 +409,99 @@ Feature: unit registry — register, discover, and prune legion units
     Then the command fails
     And that unit's record still holds its lease
 
+  Scenario: prune releases a landed, clean lease whose holder has no record, keeping checkout and branch
+    Given a linked worktree under a cyberlegion lease whose holder has no unit record
+    And that worktree is clean, its branch has landed, no session works inside, and the lease is over 15 minutes old
+    When a session runs unit prune
+    Then the worktree is no longer locked
+    And the pruned list includes that holder with its lease released
+    And the checkout and its branch still exist
+
+  Scenario: prune releases a no-record lease written under the old library tag
+    Given a linked worktree under a cyberlegion lease whose holder has no unit record
+    And that lease is tagged "@cyberuni/agent-harness"
+    And that worktree is clean, its branch has landed, no session works inside, and the lease is over 15 minutes old
+    When a session runs unit prune
+    Then the worktree is no longer locked
+    And the pruned list includes that holder with its lease released
+
+  Scenario: prune finds a no-record lease through the repository of a unit it has a record of
+    Given a linked worktree under a cyberlegion lease whose holder has no unit record
+    And that worktree is clean, its branch has landed, no session works inside, and the lease is over 15 minutes old
+    And the session runs outside that repository, which a unit record names
+    When a session runs unit prune
+    Then the worktree is no longer locked
+    And the pruned list includes that holder with its lease released
+
+  Scenario: prune releases a no-record lease whose branch was squash-merged and deleted on the remote
+    Given a linked worktree under a cyberlegion lease whose holder has no unit record
+    And that worktree is clean, its branch has landed, no session works inside, and the lease is over 15 minutes old
+    And its branch was squash-merged and then deleted on the remote
+    When a session runs unit prune
+    Then the worktree is no longer locked
+    And the pruned list includes that holder with its lease released
+
+  Scenario: prune leaves a lease whose holder has a record
+    Given linked worktrees leased to a unit recorded in this hub and to one recorded in the global hub
+    When a session runs unit prune
+    Then both worktrees are still locked
+    And the pruned list includes neither holder
+
+  Scenario: prune never touches a lease that is not cyberlegion's, or a plain git lock
+    Given a worktree leased to another holder and a worktree under a plain git lock
+    When a session runs unit prune
+    Then both worktrees are still locked
+    And the pruned list includes neither
+
+  Scenario: prune keeps a no-record lease on a worktree with uncommitted changes
+    Given a linked worktree under a cyberlegion lease whose holder has no unit record
+    And that worktree has uncommitted changes
+    When a session runs unit prune
+    Then the worktree is still locked
+    And the pruned list includes that holder with its lease kept, reason "uncommitted changes"
+
+  Scenario: prune keeps a no-record lease whose work has not landed
+    Given a linked worktree under a cyberlegion lease whose holder has no unit record
+    And its branch carries a commit the default branch lacks
+    When a session runs unit prune
+    Then the worktree is still locked
+    And the pruned list includes that holder with its lease kept, reason "its work has not landed"
+
+  Scenario: prune keeps a no-record lease with a commit that was never pushed
+    Given a linked worktree under a cyberlegion lease whose holder has no unit record
+    And its remote branch is gone but HEAD carries a commit that was never pushed
+    When a session runs unit prune
+    Then the worktree is still locked
+    And the pruned list includes that holder with its lease kept, reason "commits on no remote"
+
+  Scenario: prune keeps a no-record lease while a session works inside or when that cannot be told
+    Given a linked worktree under a cyberlegion lease whose holder has no unit record
+    And a session works inside, or the process probe cannot read it
+    When a session runs unit prune
+    Then the worktree is still locked
+    And the pruned list includes that holder with its lease kept, naming which
+
+  Scenario: prune keeps a no-record lease taken in the last 15 minutes
+    Given a linked worktree under a cyberlegion lease whose holder has no unit record
+    And the lease was taken less than 15 minutes ago
+    When a session runs unit prune
+    Then the worktree is still locked
+    And the pruned list includes that holder with its lease kept, reason "leased in the last 15 minutes: a spawn may still be recording its unit"
+
+  Scenario: prune keeps a no-record lease on a worktree another unit points at
+    Given a linked worktree under a cyberlegion lease whose holder has no unit record
+    And another unit record points at that worktree
+    When a session runs unit prune
+    Then the worktree is still locked
+    And the pruned list includes that holder with its lease kept, reason "another unit points at its worktree"
+
+  Scenario: prune reports a no-record lease that is no longer held as lost
+    Given a linked worktree under a cyberlegion lease whose holder has no unit record
+    And that worktree is clean, its branch has landed, no session works inside, and the lease is over 15 minutes old
+    And the lock no longer carries that lease when it is released
+    When a session runs unit prune
+    Then the pruned list includes that holder with its lease lost
+
   Scenario: prune deletes an exited sharer whose shared worktree is gone from disk
     Given a registered unit with status exited whose shared worktree no longer exists on disk
     When a session runs unit prune
@@ -1357,7 +1450,7 @@ Feature: unit registry — register, discover, and prune legion units
     And one is unleased and clean, one is leased to a unit with no record, one has uncommitted changes, and one has a live session inside
     When a session runs unit prune --dry-run
     Then the unleased clean one is action remove, reason "clean, landed, and unleased"
-    And the one leased to a missing unit is action remove, naming its holder and that the lease must be released first
+    And the one leased to a missing unit is action prune, naming its holder and that prune releases it
     And the dirty one is action keep, reason "uncommitted changes"
     And the occupied one is action keep, reason "a live session works inside"
 
