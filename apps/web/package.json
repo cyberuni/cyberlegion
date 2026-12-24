@@ -10,7 +10,7 @@
 		"test": "vitest run src"
 	},
 	"dependencies": {
-		"@astrojs/starlight": "0.43.3",
+		"@astrojs/starlight": "0.43.4",
 		"astro": "7.5.2"
 	},
 	"devDependencies": {
