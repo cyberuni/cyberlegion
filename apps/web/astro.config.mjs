@@ -3,7 +3,8 @@ import { defineConfig } from 'astro/config'
 
 export default defineConfig({
 	site: 'https://cyberuni.github.io',
-	base: '/cyberlegion',
+	// A PR preview builds under its own base, passed in SITE_BASE. The main deploy sets none.
+	base: process.env.SITE_BASE ?? '/cyberlegion',
 	integrations: [
 		starlight({
 			title: 'cyberlegion',
