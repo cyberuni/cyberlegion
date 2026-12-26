@@ -504,14 +504,21 @@ function withSpawnOptions(cmd: Command): Command {
 }
 
 /**
- * A spawn left at its harness's folder-trust prompt is a failure the caller must see, not a
- * best-effort warning: the unit cannot read its brief until a person answers the prompt. The spawn
- * still landed, so the report names the step that finishes it, and the exit code is non-zero.
+ * A spawn whose pane cannot take its first turn — a trust prompt or unknown dialog left showing, or a
+ * harness that exited — is a failure the caller must see, not a best-effort warning. The spawn still
+ * landed, so the report names the step that finishes it, and the exit code is non-zero.
  */
-function reportTrustBlocked(res: { trustBlocked?: string; agent: { handle: string; brief?: string } }): void {
+function reportTrustBlocked(res: {
+	trust?: string
+	trustBlocked?: string
+	agent: { handle: string; brief?: string }
+}): void {
 	if (!res.trustBlocked) return
 	console.error(res.trustBlocked)
-	if (res.agent.brief) {
+	if (res.trust === 'exited') {
+		// The pane is a shell now, so a nudge would run the brief's first line as a command.
+		console.error(`then: cyberlegion unit close ${res.agent.handle}`)
+	} else if (res.agent.brief) {
 		const doorbell = spawnDoorbell(res.agent.brief).replaceAll("'", "'\\''")
 		console.error(`then: cyberlegion unit nudge ${res.agent.handle} --message '${doorbell}'`)
 	}
@@ -1025,6 +1032,8 @@ syncsUnits(withSpawnOptions(service.command('start')))
 					warning = spawned.warning
 					reportTrustBlocked(spawned)
 					reportBaseFallback(spawned)
+					// A pane back at its shell runs no unit, so it is not the service's owner.
+					if (spawned.trust === 'exited') throw new Error(`unit "${spawned.agent.handle}" did not start`)
 					return { unit: spawned.agent.id, pane: spawned.pane }
 				},
 			})

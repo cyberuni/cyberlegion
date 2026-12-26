@@ -1,7 +1,7 @@
 import type { MuxTarget } from 'cyber-mux'
 import { describe, expect, it } from 'vitest'
 import type { Exec } from '../identity.ts'
-import { answerTrustPrompt, showsTrustPrompt } from './trust.ts'
+import { answerTrustPrompt, blockedScreen, HARNESS_EXITED, showsTrustPrompt } from './trust.ts'
 
 // The screens below are the prompts as each harness drew them in a real tmux pane on a folder it did
 // not trust: Claude Code 2.1.286, Codex 0.153.4, and cursor-agent 2026.09.26.
@@ -49,6 +49,39 @@ const CURSOR_PROMPT = `
   │    [q] Quit
   │  Use arrow keys to navigate, Enter to select, or press the key shown
   ╰──────────────────────────────────────────────╯`
+
+// Grok 2.0.25's prompt, captured from a real tmux pane. Spawn has no accept keys for it.
+const GROK_PROMPT = `
+                                      Do you trust the contents of this directory?
+                                                     /tmp/t354/repo
+                                Grok Build may run or modify contents in this directory,
+                                                 posing security risks.
+                                             Yes, proceed                 y
+                                             No, quit                     n
+                                                                                          Grok Build  2.0.25 [unified]`
+
+// Claude Code 2.1.358 after its exit option was taken: the dialog stays above the shell prompt.
+const CLAUDE_EXITED = `${CLAUDE_CURRENT('no', 'folder')}
+Claude Code didn't start because this folder isn't trusted.
+Run claude again and choose Yes, or run it in another folder.
+${HARNESS_EXITED}
+$ `
+
+// A rewording no marker knows.
+const REWORDED = `
+ Do you trust the authors of this folder?
+
+ ❯ No, exit
+   Yes, continue
+
+ enter to confirm · esc to cancel`
+
+const CLAUDE_READY = `
+ Claude Code on branch fix/354-trust-prompt. Do you trust this? enter to confirm · esc to cancel
+────────────────────────────
+❯ 
+────────────────────────────
+  ? for shortcuts`
 
 const LAUNCH_LINE = '$ CYBER_MUX=tmux claude'
 const READY = '╭────╮\n│ > │\n╰────╯\n  ? for shortcuts'
@@ -287,5 +320,64 @@ describe('spec:cyberlegion/unit/lifecycle spawn answers the folder-trust prompt'
 		}
 		const res = await answerTrustPrompt(adapter, exec, target, { ...input, policy: 'accept' }, noSleep)
 		expect(res.state).toBe('none')
+	})
+})
+
+describe('spec:cyberlegion/unit/lifecycle spawn sends no first message into a screen that is not an agent', () => {
+	const input = { folder: '/work/repo', pane: '%9', policy: 'accept' } as const
+
+	it.each([
+		['claude', 'a reworded trust question', REWORDED],
+		['grok', "Grok's trust question", GROK_PROMPT],
+		['claude', 'a trust question with no menu footer', 'Do you trust this folder?\n ❯ No, exit\n   Yes'],
+		[
+			'codex',
+			'another dialog with a confirm footer',
+			' Pick a theme\n› 1. Dark\n  2. Light\n enter to confirm · esc to cancel',
+		],
+	] as const)('%s showing %s is reported and sent no key', async (harness, _name, screen) => {
+		const pane = fakePane([LAUNCH_LINE, screen])
+		const res = await answerTrustPrompt(pane.adapter, exec, target, { ...input, harness }, noSleep)
+		expect(res.state).toBe('unrecognized')
+		expect(pane.pressed).toEqual([])
+		if (res.state !== 'unrecognized') return
+		expect(res.message).toContain('%9')
+		expect(res.message).toContain('/work/repo')
+		expect(res.message).toContain('person')
+	})
+
+	it('a dialog already on screen at the first read is reported too', async () => {
+		const pane = fakePane([REWORDED])
+		const res = await answerTrustPrompt(pane.adapter, exec, target, { ...input, harness: 'claude' }, noSleep)
+		expect(res.state).toBe('unrecognized')
+	})
+
+	it('a harness that exited back to the shell is reported, even with its dialog still on screen', async () => {
+		const pane = fakePane([LAUNCH_LINE, CLAUDE_EXITED])
+		const res = await answerTrustPrompt(pane.adapter, exec, target, { ...input, harness: 'claude' }, noSleep)
+		expect(res.state).toBe('exited')
+		expect(pane.pressed).toEqual([])
+		if (res.state !== 'exited') return
+		expect(res.message).toContain('%9')
+		expect(res.message).toContain('spawn again')
+	})
+
+	it('a harness that exits on the accept keys is reported as exited, not accepted', async () => {
+		const pane = fakePane([
+			LAUNCH_LINE,
+			(pressed) =>
+				pressed.includes('Enter') ? CLAUDE_EXITED : CLAUDE_CURRENT(pressed.includes('Down') ? 'yes' : 'no', 'folder'),
+		])
+		const res = await answerTrustPrompt(pane.adapter, exec, target, { ...input, harness: 'claude' }, noSleep)
+		expect(res.state).toBe('exited')
+	})
+
+	it('a ready input box is not taken for a dialog, whatever text is around it', () => {
+		expect(blockedScreen('claude', CLAUDE_READY)).toBeUndefined()
+		expect(blockedScreen('claude', READY)).toBeUndefined()
+	})
+
+	it('the typed launch line is not taken for the exit it announces', () => {
+		expect(blockedScreen('claude', "$ claude; echo cyberlegion-harness-''exited")).toBeUndefined()
 	})
 })

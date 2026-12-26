@@ -38,6 +38,8 @@ interface Pane {
 	deaf?: boolean
 	pressed: string[]
 	reads: number
+	/** The harness hands the pane back to the shell after this many screen reads. */
+	exitsAfter?: number
 }
 
 let store: FileStore
@@ -61,6 +63,7 @@ let paneShape: Partial<Pane> = {}
 
 function screenOf(p: Pane): string {
 	if (p.reads === 1) return '$ codex'
+	if (p.exitsAfter !== undefined && p.reads > p.exitsAfter) return 'cyberlegion-harness-exited\n$ '
 	if (p.trust === 'stuck') return CLAUDE_TRUST('no')
 	if (p.trust) return CLAUDE_TRUST(p.trust)
 	return [...p.posted, `> ${p.box}`].join('\n')
@@ -226,6 +229,16 @@ describe('spec:cyberlegion/mail/doorbell — a standing owner with a home gets a
 		expect(keeper()?.presence).toBeUndefined()
 		expect(panes.get(res.pane as string)?.box).toBe('')
 		expect(panes.get(res.pane as string)?.posted).toEqual([])
+	})
+
+	it('a spawned unit that exits before its first turn is unbound and nothing is typed', async () => {
+		keeperWithHome({ harness: 'codex' })
+		paneShape = { exitsAfter: 4 }
+		const res = await send()
+		expect(res.rung).toBe(false)
+		expect(res.warning).toContain('exited back to the shell')
+		expect(keeper()?.presence).toBeUndefined()
+		expect(panes.get(res.pane as string)?.pressed).toEqual([])
 	})
 
 	it('a spawned presence whose first turn never posts stays bound and the send still succeeds', async () => {

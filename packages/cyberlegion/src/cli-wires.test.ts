@@ -476,7 +476,7 @@ describe('spec:cyberlegion/unit/lifecycle', () => {
 		const err = vi.spyOn(console, 'error').mockImplementation(() => {})
 		const { typed, agent } = await typedLaunch(['--harness', 'cursor', '--task', 't'])
 		expect(agent?.harness).toBe('cursor')
-		expect(typed).toMatch(/ cursor-agent$/)
+		expect(typed).toMatch(/ cursor-agent; echo cyberlegion-harness-''exited$/)
 		expect(warned(err)).not.toMatch(/deprecated/)
 	})
 
@@ -485,7 +485,7 @@ describe('spec:cyberlegion/unit/lifecycle', () => {
 		const err = vi.spyOn(console, 'error').mockImplementation(() => {})
 		const { typed, agent } = await typedLaunch(['--harness', 'grok', '--task', 't'])
 		expect(agent?.harness).toBe('grok')
-		expect(typed).toMatch(/ grok$/)
+		expect(typed).toMatch(/ grok; echo cyberlegion-harness-''exited$/)
 		expect(warned(err)).not.toMatch(/deprecated/)
 	})
 
@@ -518,7 +518,7 @@ describe('spec:cyberlegion/unit/lifecycle', () => {
 		const err = vi.spyOn(console, 'error').mockImplementation(() => {})
 		const { typed, agent } = await typedLaunch(['--harness', 'cursor', '--task', 't'])
 		expect(agent?.harness).toBe('grok')
-		expect(typed).toMatch(/ grok$/)
+		expect(typed).toMatch(/ grok; echo cyberlegion-harness-''exited$/)
 		expect(warned(err)).toMatch(/cursor is deprecated/)
 	})
 })
@@ -569,6 +569,38 @@ describe('spec:cyberlegion/service/lease — `service start` spawns at most once
 			/process\.exit/,
 		)
 		expect(new FileStore(space).getServiceLease(prj, 'controller')?.state).toBe('vacant')
+	})
+
+	const EXITED = {
+		agent: { id: 'p1', handle: 'p1', brief: '/hub/data/p1/brief.md' },
+		pane: '%9',
+		launch: 'claude',
+		rung: false,
+		trust: 'exited',
+		trustBlocked: 'claude in pane %9 exited back to the shell',
+	}
+
+	it('a peer whose harness exited is not recorded as the started service', async () => {
+		const prj = project()
+		spawnAndWake.mockResolvedValue(EXITED)
+		await expect(cli(['service', 'start', prj, 'controller', '--harness', 'claude', '--task', 't'])).rejects.toThrow(
+			/process\.exit/,
+		)
+		expect(new FileStore(space).getServiceLease(prj, 'controller')?.state).toBe('vacant')
+		process.exitCode = 0
+	})
+
+	it('a spawn whose harness exited says to remove the unit, never to nudge the shell', async () => {
+		spawnAndWake.mockResolvedValue(EXITED)
+		const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+		await cli(['unit', 'spawn', '--harness', 'claude', '--task', 't'])
+		const said = err.mock.calls.map((c) => String(c[0])).join('\n')
+		expect(said).toContain('exited back to the shell')
+		expect(said).toContain('cyberlegion unit close p1')
+		expect(said).not.toContain('unit nudge')
+		expect(process.exitCode).toBe(1)
+		process.exitCode = 0
+		err.mockRestore()
 	})
 })
 

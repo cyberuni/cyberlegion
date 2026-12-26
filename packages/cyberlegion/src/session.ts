@@ -6,7 +6,7 @@ import { assertDistinctFromPrimary, resolvePrimaryRoot } from 'cyber-mux/worktre
 import { DELIVERY_DOORBELL, isRingText, wakeSpawn } from './console/doorbell.ts'
 import { type DraftGuardOptions, withDraftGuard } from './console/prompt-guard.ts'
 import { ringTurn } from './console/ring.ts'
-import { answerTrustPrompt, type TrustOptions, type TrustOutcome } from './console/trust.ts'
+import { answerTrustPrompt, blockedMessage, EXIT_ECHO, type TrustOptions, type TrustOutcome } from './console/trust.ts'
 import {
 	type AgentRecord,
 	type Exec,
@@ -234,7 +234,7 @@ export async function spawn(ctx: IdContext, input: SpawnInput): Promise<SpawnRes
 	const launch = input.command ?? launchMap[harness]
 	// Called only past every refusal, right before a session opens: a refused spawn leaves no shim
 	// behind, and the harness — which boots the moment its pane does — finds it on its first call.
-	const launchLine = (): string => composeLaunchLine(ctx, sessionAdapter.name, id, launch)
+	const launchLine = (): string => composeLaunchLine(ctx, sessionAdapter.name, id, launch) + EXIT_ECHO
 	// A pane placement splits the CALLER's own pane, never whichever pane the backend defaults to —
 	// each backend's own default tracks the pane a HUMAN is looking at, which diverges exactly when a
 	// program is driving, which spawn always is (mux.feature: "a pane placement splits the calling
@@ -380,7 +380,9 @@ export async function spawn(ctx: IdContext, input: SpawnInput): Promise<SpawnRes
  * it would answer it wrongly (Claude Code's focused option is "No, exit"). A worktree spawn made the
  * folder from the caller's own repository, so its prompt is accepted. A `--cwd` folder was not made
  * here, so its prompt is left for a person. A prompt left showing either way rings nothing and is
- * reported as `trustBlocked`, a failure the caller must surface, not a best-effort warning.
+ * reported as `trustBlocked`, a failure the caller must surface, not a best-effort warning. So is a
+ * pane that shows a dialog spawn does not know, or has gone back to the shell, whether seen while
+ * the prompt is watched for or when the doorbell is about to be typed.
  */
 export async function spawnAndWake(
 	ctx: IdContext,
@@ -401,8 +403,8 @@ export interface FirstTurn {
 	trustBlocked?: string
 }
 
-/** How a just-spawned unit's folder-trust prompt was settled; `trustBlocked` when it is still showing
- * (a person must answer it), in which case nothing is rung. */
+/** How a just-spawned unit's folder-trust prompt was settled; `trustBlocked` when a person must act,
+ * in which case nothing is rung. */
 export interface SpawnTrust {
 	rung: false
 	trust: TrustOutcome['state']
@@ -421,7 +423,7 @@ export async function settleSpawnTrust(
 	options: { trustOpts?: TrustOptions; trustFolder?: boolean },
 ): Promise<SpawnTrust> {
 	const trust = await settleTrust(ctx, res, options.trustOpts, options.trustFolder)
-	if (trust.state === 'needs-human' || trust.state === 'stuck') {
+	if ('message' in trust) {
 		return { rung: false, trust: trust.state, trustBlocked: trust.message }
 	}
 	return { rung: false, trust: trust.state }
@@ -452,6 +454,14 @@ export async function ringSpawnFirstTurn(
 		},
 		options.nudgeOpts,
 	)
+	if (wake.blocked) {
+		const at = { harness: res.agent.harness as Harness, folder: res.agent.cwd, pane: res.pane }
+		return {
+			rung: false,
+			trust: wake.blocked === 'trust' ? 'needs-human' : wake.blocked,
+			trustBlocked: blockedMessage(wake.blocked, at),
+		}
+	}
 	return { rung: wake.rung, trust: trust.trust, ...(wake.warning ? { warning: wake.warning } : {}) }
 }
 

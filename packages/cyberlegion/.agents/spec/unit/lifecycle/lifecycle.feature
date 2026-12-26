@@ -741,6 +741,23 @@ Feature: unit lifecycle — warm peer session lifecycle over a multiplexer
     Then spawn sends the keys that accept the trust prompt
     And no first-turn doorbell is delivered to any pane
 
+  Scenario Outline: a spawn whose pane is not an agent sends no first message
+    Given a caller running unit spawn --harness claude --task t whose new pane <shows>
+    When unit spawn runs
+    Then no first-turn doorbell is delivered to any pane
+    And the result reports what a person must do
+
+    Examples:
+      | shows                                              |
+      | shows a trust question spawn does not recognize    |
+      | has exited back to the shell                       |
+
+  Scenario: nothing is typed into a pane that stops being an agent after it settled
+    Given a caller running unit spawn --harness claude --task t whose new pane shows an unrecognized trust question only after its screen settled
+    When unit spawn runs
+    Then no first-turn doorbell is delivered to any pane
+    And the result reports what a person must do
+
   # ── close releases a leased worktree rather than removing it ──
   # Release does not recycle: an occupant may still be working there, and the library's next acquire
   # recycles only an idle, clean, landed worktree. Nothing is discarded, so neither the dirty refusal

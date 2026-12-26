@@ -1,5 +1,6 @@
 import type { MuxAdapter, MuxTarget } from 'cyber-mux'
 import type { Exec, Harness } from '../identity.ts'
+import { readPrompt } from './prompt-guard.ts'
 
 /**
  * One move in answering a trust prompt: press `keys` (or type `text` literally), then, when `until`
@@ -63,6 +64,60 @@ export function showsTrustPrompt(harness: Harness, screen: string): boolean {
 	return shape.markers.some((set) => set.every((phrase) => flat.includes(collapse(phrase))))
 }
 
+/** What the pane prints once the harness hands it back to the shell. */
+export const HARNESS_EXITED = 'cyberlegion-harness-exited'
+
+/**
+ * Typed after the launch command, so a harness that exits for any reason says so on screen; a shell
+ * prompt has no wording of its own to look for. The empty quotes keep the typed line from matching.
+ */
+export const EXIT_ECHO = "; echo cyberlegion-harness-''exited"
+
+/** A dialog's footer, as Claude Code and Codex draw it under a list of choices. */
+const DIALOG_FOOTER = /enter (?:to )?(?:confirm|continue|select)\b.*\besc (?:to )?(?:cancel|back|quit|exit)\b/i
+const TRUST_QUESTION = /\btrust (?:this|the|these)\b[^?]{0,120}\?/i
+const CHOICE = /^[\s│]*(?:[❯›▶>]\s*)?(?:\d\.\s*|\[\w\]\s*)?(?:yes|no|trust|quit|exit)\b/im
+
+/** Why nothing may be typed into a new unit's pane. */
+export type Block = 'exited' | 'trust' | 'unrecognized'
+
+const exited = (screen: string): boolean => screen.includes(HARNESS_EXITED)
+
+/**
+ * A dialog no marker knows: a list of choices under a dialog footer, or under a question about trust.
+ * Read by shape rather than wording, so the next rewording is still not typed into.
+ */
+function showsUnknownDialog(harness: Harness, screen: string): boolean {
+	// An empty input box is a harness waiting for its turn, whatever text is around it.
+	if (readPrompt(screen, harness).kind === 'empty') return false
+	if (screen.split('\n').some((row) => DIALOG_FOOTER.test(row))) return true
+	return TRUST_QUESTION.test(collapse(screen)) && CHOICE.test(screen)
+}
+
+/** Whether `screen` is one the first message must not be typed into. */
+export function blockedScreen(harness: Harness, screen: string): Block | undefined {
+	// The exit first: a harness that quit leaves its dialog on screen above the shell prompt.
+	if (exited(screen)) return 'exited'
+	if (showsTrustPrompt(harness, screen)) return 'trust'
+	return showsUnknownDialog(harness, screen) ? 'unrecognized' : undefined
+}
+
+/** What a person is told about a blocked pane. */
+export function blockedMessage(block: Block, at: Pick<TrustInput, 'harness' | 'folder' | 'pane'>): string {
+	const { harness, folder, pane } = at
+	if (block === 'exited') {
+		return (
+			`${harness} in pane ${pane} exited back to the shell in ${folder}, so spawn sent no first message. ` +
+			'A person must read the pane for why, fix that, then remove this unit and spawn again.'
+		)
+	}
+	const what = block === 'trust' ? 'its folder-trust prompt' : 'a dialog spawn does not recognize'
+	return (
+		`${harness} in pane ${pane} is showing ${what} in ${folder}, so spawn sent no first message. ` +
+		'The unit is registered and its brief written; a person must answer it in that pane, then nudge the unit to its brief.'
+	)
+}
+
 export interface TrustInput {
 	harness: Harness
 	/** The folder the harness was opened in, named in a report. */
@@ -101,6 +156,10 @@ export type TrustOutcome =
 	| { state: 'needs-human'; message: string }
 	/** The accept keys were sent and the prompt is still on screen. */
 	| { state: 'stuck'; message: string }
+	/** The harness handed the pane back to the shell. */
+	| { state: 'exited'; message: string }
+	/** A dialog with no known accept keys is on screen. */
+	| { state: 'unrecognized'; message: string }
 
 type TrustAdapter = Pick<MuxAdapter, 'read' | 'sendKeys' | 'sendText'>
 
@@ -137,7 +196,11 @@ export async function answerTrustPrompt(
 	}
 	const shown = (screen: string): boolean => showsTrustPrompt(input.harness, screen)
 
+	const blocked = (state: 'exited' | 'unrecognized'): TrustOutcome => ({ state, message: blockedMessage(state, input) })
+	const unknown = (screen: string): boolean => blockedScreen(input.harness, screen) === 'unrecognized'
+
 	const first = read()
+	if (exited(first)) return blocked('exited')
 	let seen = shown(first)
 	let previous = first
 	let changed = false
@@ -145,6 +208,7 @@ export async function answerTrustPrompt(
 	for (let waited = 0; !seen && waited < timeoutMs; waited += pollMs) {
 		await sleep(pollMs)
 		const screen = read()
+		if (exited(screen)) return blocked('exited')
 		if (shown(screen)) {
 			seen = true
 			break
@@ -152,11 +216,12 @@ export async function answerTrustPrompt(
 		if (screen !== first) changed = true
 		same = screen === previous ? same + 1 : 1
 		previous = screen
+		if (same >= stableReads && unknown(screen)) return blocked('unrecognized')
 		if (changed && same >= stableReads) return { state: 'none' }
 		// A pane draws its shell at once, so a screen still blank by now is one the backend cannot show.
 		if (!changed && first.trim() === '' && same >= blankReads) return { state: 'unsettled' }
 	}
-	if (!seen) return { state: 'unsettled' }
+	if (!seen) return unknown(previous) ? blocked('unrecognized') : { state: 'unsettled' }
 
 	const where = `${input.harness} in pane ${input.pane} is asking whether to trust ${input.folder}`
 	if (input.policy === 'ask') {
@@ -180,10 +245,12 @@ export async function answerTrustPrompt(
 			await sleep(pollMs)
 			done = move.until ? move.until.test(read()) : true
 		}
-		if (!done) return stuck(where)
+		if (!done) return exited(read()) ? blocked('exited') : stuck(where)
 	}
 	for (let attempt = 0; attempt < attempts; attempt++) {
-		if (!shown(read())) return { state: 'accepted' }
+		const screen = read()
+		if (exited(screen)) return blocked('exited')
+		if (!shown(screen)) return { state: 'accepted' }
 		await sleep(pollMs)
 	}
 	return stuck(where)

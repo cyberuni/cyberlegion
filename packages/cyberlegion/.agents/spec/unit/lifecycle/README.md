@@ -186,6 +186,16 @@ cleanly — the deterministic inverse pair:
     the folder, the harness, and the pane. The spawn itself still lands (record, worktree, session),
     so a person can answer the prompt and then `unit nudge` the unit. The trust step runs with
     `--no-wake` too, since a unit stuck at the prompt is no use to a caller that rings it later.
+  - **Spawn types nothing into a pane that is not an agent** — a prompt's wording changes between
+    harness releases, so "no known prompt" is not evidence of a ready harness. Two screens block the
+    first turn: a dialog spawn does not recognize (a list of choices under a dialog footer or a
+    trust question, with no empty input box), and a harness that has handed the pane back to the
+    shell. A shell prompt has no wording of its own, so the typed launch line ends with an echo that
+    prints a marker when the harness returns. Spawn looks for both while it watches for the prompt,
+    and again before each keystroke of the doorbell, since either can appear late. It rings nothing,
+    exits non-zero, and says what a person must do: answer the dialog and nudge the unit, or, for an
+    exited harness, remove the unit and spawn again. `service start` does not record an exited unit
+    as the service's owner.
   - **An unmapped harness errors before anything launches** — `--harness` outside the launch map
     throws naming the launch map, before any worktree, session, or unit is opened. Which names are
     accepted, and when an input is the deprecated cursor alias, is the resolver in `unit/registry`.
@@ -608,8 +618,10 @@ graph TD
 
 ```mermaid
 graph TD
-  TR0["read the new pane until it shows a trust prompt or settles without one"] --> TR1{"trust prompt on screen?"}
-  TR1 -- no --> TRN["send no trust keys; go on to the first-turn ring"]
+  TR0["read the new pane until it shows a trust prompt or settles without one"] --> TR5{"harness exited, or a dialog spawn does not recognize?"}
+  TR5 -- yes --> TRB["type nothing; report what a person must do"]
+  TR5 -- no --> TR1{"trust prompt on screen?"}
+  TR1 -- no --> TRN["send no trust keys; go on to the first-turn ring, which checks the screen again"]
   TR1 -- yes --> TR2{"did spawn create the folder as a worktree?"}
   TR2 -- "no (--cwd)" --> TRH["send no trust keys; ring nothing; report: a person must answer it"]
   TR2 -- yes --> TR3["send the harness's own accept keys; confirm the trust option is selected before Enter"]
@@ -905,6 +917,8 @@ column records. They are not gaps.
 | `TR4 -- no` → `TRX` | a pane whose trust prompt survives the accept keys | `a trust prompt that does not clear after the accept keys is reported and rings nothing` |
 | `TR2 -- no` → `TRH` | a --cwd spawn whose pane shows a trust prompt | `a --cwd spawn leaves the trust prompt for a person and rings nothing` |
 | `TR3` under `--no-wake` | a --no-wake worktree spawn whose pane shows a trust prompt | `--no-wake still accepts a worktree spawn's trust prompt` |
+| `TR5 -- yes` → `TRB` | a spawn whose pane shows an unknown trust question, or has exited to the shell | `a spawn whose pane is not an agent sends no first message` |
+| `TRN` → `TRB` | a pane that shows one only after the screen settled | `nothing is typed into a pane that stops being an agent after it settled` |
 
 ### close tears down and reaps (spawn's inverse)
 
