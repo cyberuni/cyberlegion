@@ -36,6 +36,15 @@ export interface RingOptions extends NudgeOptions {
 	requirePosted?: boolean
 	/** The target's harness, so its input box is read with the right shape. Unknown, every shape is tried. */
 	harness?: string | undefined
+	/** Why `screen` must not be typed into. Read before every keystroke; a reason throws `RingRefused`. */
+	refuse?: ((screen: string) => string | undefined) | undefined
+}
+
+/** The ring typed nothing more: the pane shows something its text or Enter would answer. */
+export class RingRefused extends Error {
+	constructor(readonly reason: string) {
+		super(`nudge refused: ${reason}`)
+	}
 }
 
 /**
@@ -81,32 +90,44 @@ export async function ringTurn(
 	if (!adapter.paneExists(exec, target)) {
 		throw new Error(`nudge failed: pane ${target.id} no longer exists — the peer's session is gone, not busy.`)
 	}
-	let first = adapter.read(exec, target).text
+	let latest = ''
+	const read = (): string | null | undefined => {
+		const screen = adapter.read(exec, target).text
+		latest = screen ?? ''
+		return screen
+	}
+	const reason = (): string | undefined => opts.refuse?.(latest)
+	const type = (text?: string): void => {
+		const why = reason()
+		if (why) throw new RingRefused(why)
+		adapter.submit(exec, target, text)
+	}
+	let first = read()
 	if (opts.requirePosted && knowsPromptOf(opts.harness)) {
-		for (let wait = 0; wait < attempts && !readRing(first, message, opts.harness).boxKnown; wait++) {
+		for (let wait = 0; wait < attempts && !reason() && !readRing(first, message, opts.harness).boxKnown; wait++) {
 			await sleep(settleMs)
-			first = adapter.read(exec, target).text
+			first = read()
 		}
 	}
 	const before = readRing(first, message, opts.harness).outside
 	// `staged`: the text sits in the input box, unsent. `lost`: it is neither staged nor posted — typed
 	// before the harness drew its input box, or wiped by a redraw — so nothing took the turn.
 	const check = (): 'taken' | 'staged' | 'lost' => {
-		const seen = readRing(adapter.read(exec, target).text, message, opts.harness)
+		const seen = readRing(read(), message, opts.harness)
 		// With the box unread, its own copy is in `outside`, so a posted copy makes two.
 		const posted = seen.outside >= before + (seen.boxKnown || !seen.staged ? 1 : 2)
 		if (seen.staged) return posted ? 'taken' : 'staged'
 		return posted || !opts.requirePosted ? 'taken' : 'lost'
 	}
-	adapter.submit(exec, target, message)
+	type(message)
 	await sleep(settleMs)
 	let state = check()
 	if (state === 'taken') return { taken: true, resubmits: 0 }
 	let lostReads = state === 'lost' ? 1 : 0
 	for (let attempt = 1; attempt <= attempts; attempt++) {
-		if (state === 'staged') adapter.submit(exec, target)
+		if (state === 'staged') type()
 		else if (lostReads >= 2) {
-			adapter.submit(exec, target, message)
+			type(message)
 			lostReads = 0
 		}
 		await sleep(settleMs)

@@ -2,11 +2,12 @@ import { copyFileSync, mkdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import type { MuxAdapter, MuxTarget, NudgeOptions } from 'cyber-mux'
-import { type AgentRecord, type Exec, loadAgent, presenceOf } from '../identity.ts'
+import { type AgentRecord, type Exec, type Harness, loadAgent, presenceOf } from '../identity.ts'
 import type { PresenceSpawn } from '../presence-spawn.ts'
 import type { Store } from '../store/store.ts'
 import { type DraftGuardOptions, withDraftGuard } from './prompt-guard.ts'
-import { ringTurn } from './ring.ts'
+import { RingRefused, ringTurn } from './ring.ts'
+import { type Block, blockedScreen } from './trust.ts'
 
 /** The doorbell text delivered to a woken recipient; also the standalone `unit nudge` default. */
 export const DELIVERY_DOORBELL = 'You have unread mail — check your inbox.'
@@ -120,6 +121,8 @@ export interface WakeResult {
 	pane?: string
 	/** Set when a live pane was found but the ring never completed — a best-effort failure, not a send error. */
 	warning?: string
+	/** A spawn ring typed nothing: what the new pane shows instead of an agent. */
+	blocked?: Block
 }
 
 /** Resolve an agent's live session pane: its recorded pane, else a pane pointer keyed by its id. */
@@ -294,16 +297,28 @@ export async function wakeSpawn(
 		const doorbell = (input.resumed ? resumeDoorbell : spawnDoorbell)(
 			wakeBriefCopy(input.briefPath, input.briefCacheDir),
 		)
+		const harness = input.harness as Harness | undefined
+		const refuse = harness ? (screen: string) => blockedScreen(harness, screen) : undefined
+		// Before the draft guard too: a dialog's selected choice can read as a draft, and be typed over.
+		const already = refuse?.(adapter.read(exec, input.target).text ?? '')
+		if (already) throw new RingRefused(already)
 		await withDraftGuard(
 			adapter,
 			exec,
 			input.target,
 			() =>
-				ringTurn(adapter, exec, input.target, doorbell, { ...nudgeOpts, requirePosted: true, harness: input.harness }),
+				ringTurn(adapter, exec, input.target, doorbell, {
+					...nudgeOpts,
+					requirePosted: true,
+					harness: input.harness,
+					refuse,
+				}),
 			{ ...guardOpts, harness: input.harness, ownText: (text) => isRingText(text) },
 		)
 		return { rung: true, pane: input.target.id }
 	} catch (err) {
-		return { rung: false, pane: input.target.id, warning: err instanceof Error ? err.message : String(err) }
+		const warning = err instanceof Error ? err.message : String(err)
+		const blocked = err instanceof RingRefused ? { blocked: err.reason as Block } : {}
+		return { rung: false, pane: input.target.id, warning, ...blocked }
 	}
 }

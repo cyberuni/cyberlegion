@@ -202,6 +202,8 @@ function expectSpawnEffectIntact(res: { agent: AgentRecord; pane: string }, work
 	expect(store.resolvePaneId(res.pane)).toBe(res.agent.id)
 }
 
+const EXIT_ECHO = "; echo cyberlegion-harness-''exited"
+
 describe('spawn opens a pane + pre-registers the peer', () => {
 	it('registers the peer (active, pane, spawnedBy) and writes its brief', async () => {
 		const res = await spawn(ctx(), { harness: 'claude', task: 'reply to alice', handle: 'bob', at: 'pane:right' })
@@ -365,7 +367,7 @@ describe('spawn opens a pane + pre-registers the peer', () => {
 		expect(res.rung).toBe(false)
 		expect(sent.flat().join(' ')).not.toContain(res.agent.brief)
 		expect(sent).toEqual([
-			['-u', 'send-keys', '-t', '%9', '-l', 'CYBER_MUX=tmux CYBER_MUX_PANE=$TMUX_PANE claude'],
+			['-u', 'send-keys', '-t', '%9', '-l', `CYBER_MUX=tmux CYBER_MUX_PANE=$TMUX_PANE claude${EXIT_ECHO}`],
 			['-u', 'send-keys', '-t', '%9', 'Enter'],
 		])
 		// ...but the spawn itself still landed in full: registered peer, pane, brief on disk
@@ -453,7 +455,7 @@ describe('per-harness launch', () => {
 		expect(res.launch).not.toContain('--append-system-prompt')
 		// ...and it is the unadorned binary that reaches the pane, not merely what the result reports
 		const typed = sent.find((a) => a.includes('-l'))?.at(-1) ?? ''
-		expect(typed).toBe('CYBER_MUX=tmux CYBER_MUX_PANE=$TMUX_PANE claude')
+		expect(typed).toBe(`CYBER_MUX=tmux CYBER_MUX_PANE=$TMUX_PANE claude${EXIT_ECHO}`)
 	})
 
 	it.each([
@@ -473,7 +475,7 @@ describe('per-harness launch', () => {
 			'-t',
 			'%9',
 			'-l',
-			`CYBER_MUX=tmux CYBER_MUX_PANE=$TMUX_PANE ${launch}`,
+			`CYBER_MUX=tmux CYBER_MUX_PANE=$TMUX_PANE ${launch}${EXIT_ECHO}`,
 		])
 		expect(sent.at(-1)).toEqual(['-u', 'send-keys', '-t', '%9', 'Enter'])
 	})
@@ -489,7 +491,7 @@ describe('a caller-supplied launch command reaches the pane', () => {
 		expect(res.launch).toBe(composed)
 		const typed = sent.find((a) => a.includes('-l'))?.at(-1) ?? ''
 		expect(typed).toContain(composed) // the def's model and instructions actually reach the pane
-		expect(typed).not.toBe('CYBER_MUX=tmux CYBER_MUX_PANE=$TMUX_PANE claude') // not the bare default
+		expect(typed).not.toBe(`CYBER_MUX=tmux CYBER_MUX_PANE=$TMUX_PANE claude${EXIT_ECHO}`) // not the bare default
 	})
 })
 
@@ -1113,7 +1115,7 @@ describe('spec:cyberlegion/mux', () => {
 				res.agent.cwd,
 				'--no-focus',
 			])
-			expect(herdrCalls[1]).toEqual(['pane', 'run', 'herdr-pane-1', 'CYBER_MUX=herdr claude'])
+			expect(herdrCalls[1]).toEqual(['pane', 'run', 'herdr-pane-1', `CYBER_MUX=herdr claude${EXIT_ECHO}`])
 			// The herdr spawn now tags its pane locator with the mux (previously left null) — so the
 			// unit's own `prune` runs the herdr liveness check, never a tmux one.
 			expect(loadAgent(store, res.agent.id)?.pane).toEqual({ mux: 'herdr', id: 'herdr-pane-1' })
@@ -2115,7 +2117,7 @@ describe('the spawned session can invoke the CLI that spawned it', () => {
 		const typed = sent.find((a) => a.includes('-l'))?.at(-1) ?? ''
 		const shim = join(store.root, 'data', res.agent.id, 'bin', 'cyberlegion')
 		expect(typed).toBe(
-			`PATH='${join(shim, '..')}':"$PATH" CYBERLEGION_CLI='${shim}' CYBER_MUX=tmux CYBER_MUX_PANE=$TMUX_PANE claude`,
+			`PATH='${join(shim, '..')}':"$PATH" CYBERLEGION_CLI='${shim}' CYBER_MUX=tmux CYBER_MUX_PANE=$TMUX_PANE claude${EXIT_ECHO}`,
 		)
 	})
 
@@ -2289,6 +2291,50 @@ describe('spec:cyberlegion/unit/lifecycle spawn answers the folder-trust prompt 
 		expect(res.trust).toBe('none')
 		expect(sent.some((a) => a.at(-1) === 'Down')).toBe(false)
 		expect(sent.some(isDoorbell(wakeCopy(res.agent)))).toBe(true)
+	})
+
+	const REWORDED =
+		' Do you trust the authors of this folder?\n ❯ No, exit\n   Yes, continue\n enter to confirm · esc to cancel'
+	const EXITED = 'claude: command not found\ncyberlegion-harness-exited\n$ '
+
+	it.each([
+		['shows a trust question spawn does not recognize', REWORDED, 'unrecognized'],
+		['has exited back to the shell', EXITED, 'exited'],
+	] as const)('a spawn whose pane %s sends no first message', async (_name, screen, state) => {
+		const res = await spawnAndWake(
+			{ ...ctx(), exec: trustExec(() => screen) },
+			{ harness: 'claude', task: 't', at: 'pane:right' },
+			{ nudgeOpts: { attempts: 1, sleep: async () => {} }, trustOpts: NO_TRUST_WAIT },
+		)
+		expect(res.trust).toBe(state)
+		expect(res.rung).toBe(false)
+		expect(res.trustBlocked).toBeDefined()
+		expect(sent.some(isDoorbell(wakeCopy(res.agent)))).toBe(false)
+	})
+
+	it.each([
+		['a trust dialog', REWORDED, 'unrecognized'],
+		['the shell', EXITED, 'exited'],
+	] as const)('nothing is typed when %s appears only after the screen settled', async (_name, screen, state) => {
+		let settled = 0
+		// the harness is still loading while spawn watches, and draws the screen only afterwards
+		const late = () => (settled++ < 4 ? 'Loading' : screen)
+		const res = await spawnAndWake(
+			{ ...ctx(), exec: trustExec(late) },
+			{ harness: 'claude', task: 't', at: 'pane:right' },
+			{ nudgeOpts: { attempts: 6, settleMs: 0, sleep: async () => {} }, trustOpts: NO_TRUST_WAIT },
+		)
+		expect(res.rung).toBe(false)
+		expect(res.trust).toBe(state)
+		expect(res.trustBlocked).toBeDefined()
+		expect(sent.some(isDoorbell(wakeCopy(res.agent)))).toBe(false)
+	})
+
+	it('the launch line prints a marker when the harness returns to the shell', async () => {
+		const res = await spawn(ctx(), { harness: 'claude', task: 't', at: 'pane:right' })
+		const typed = sent.find((a) => a.includes('-l'))?.at(-1) ?? ''
+		expect(typed).toMatch(/claude; echo cyberlegion-harness-''exited$/)
+		expect(res.launch).toBe('claude')
 	})
 })
 

@@ -13210,6 +13210,14 @@ function readRing(screen, message, harness) {
 		outside: copiesOn(screen, message) - inBox
 	};
 }
+/** The ring typed nothing more: the pane shows something its text or Enter would answer. */
+var RingRefused = class extends Error {
+	reason;
+	constructor(reason) {
+		super(`nudge refused: ${reason}`);
+		this.reason = reason;
+	}
+};
 /**
 * Submit `message` to `target` as a taken turn: cyber-mux's `nudge`, with one more way to see that the
 * turn was taken.
@@ -13245,19 +13253,31 @@ async function ringTurn(adapter, exec, target, message, opts = {}) {
 	const settleMs = opts.settleMs ?? DEFAULT_SETTLE_MS;
 	const sleep = opts.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
 	if (!adapter.paneExists(exec, target)) throw new Error(`nudge failed: pane ${target.id} no longer exists — the peer's session is gone, not busy.`);
-	let first = adapter.read(exec, target).text;
-	if (opts.requirePosted && knowsPromptOf(opts.harness)) for (let wait = 0; wait < attempts && !readRing(first, message, opts.harness).boxKnown; wait++) {
+	let latest = "";
+	const read = () => {
+		const screen = adapter.read(exec, target).text;
+		latest = screen ?? "";
+		return screen;
+	};
+	const reason = () => opts.refuse?.(latest);
+	const type = (text) => {
+		const why = reason();
+		if (why) throw new RingRefused(why);
+		adapter.submit(exec, target, text);
+	};
+	let first = read();
+	if (opts.requirePosted && knowsPromptOf(opts.harness)) for (let wait = 0; wait < attempts && !reason() && !readRing(first, message, opts.harness).boxKnown; wait++) {
 		await sleep(settleMs);
-		first = adapter.read(exec, target).text;
+		first = read();
 	}
 	const before = readRing(first, message, opts.harness).outside;
 	const check = () => {
-		const seen = readRing(adapter.read(exec, target).text, message, opts.harness);
+		const seen = readRing(read(), message, opts.harness);
 		const posted = seen.outside >= before + (seen.boxKnown || !seen.staged ? 1 : 2);
 		if (seen.staged) return posted ? "taken" : "staged";
 		return posted || !opts.requirePosted ? "taken" : "lost";
 	};
-	adapter.submit(exec, target, message);
+	type(message);
 	await sleep(settleMs);
 	let state = check();
 	if (state === "taken") return {
@@ -13266,9 +13286,9 @@ async function ringTurn(adapter, exec, target, message, opts = {}) {
 	};
 	let lostReads = state === "lost" ? 1 : 0;
 	for (let attempt = 1; attempt <= attempts; attempt++) {
-		if (state === "staged") adapter.submit(exec, target);
+		if (state === "staged") type();
 		else if (lostReads >= 2) {
-			adapter.submit(exec, target, message);
+			type(message);
 			lostReads = 0;
 		}
 		await sleep(settleMs);
@@ -13281,6 +13301,168 @@ async function ringTurn(adapter, exec, target, message, opts = {}) {
 	}
 	const why = state === "lost" ? "the text vanished without the harness posting it" : `input still staged after ${attempts} re-submit attempts`;
 	throw new Error(`nudge failed: peer at pane ${target.id} never took the turn — ${why}`);
+}
+// src/console/trust.ts
+/**
+* Each harness's folder-trust prompt, as it draws it, and the keys that accept it. Read from Claude
+* Code 2.1.286 and 2.1.358 (which says "repository" instead of "folder" from a worktree or a
+* subfolder), Codex 0.153.4 (and its newer "Trust this folder?" wording), and cursor-agent
+* 2026.09.26, each opened in a real tmux pane on a folder it did not trust.
+*
+* Claude Code lists "No, exit" first and focuses it, so a bare Enter quits the harness. Its accept is
+* therefore Down, a check that the screen shows its "Yes, I trust this …" option selected, and only then
+* Enter. Codex highlights its first option on `1` and confirms on Enter. cursor-agent takes `a`
+* directly.
+*/
+const TRUST_PROMPTS = {
+	claude: {
+		markers: [
+			["Quick safety check", "Yes, I trust this folder"],
+			["Trust this folder?", "Yes, I trust this folder"],
+			["Trust this repository?", "Yes, I trust this repository"]
+		],
+		accept: [{
+			keys: ["Down"],
+			until: /❯\s*Yes, I trust this (?:folder|repository)/
+		}, { keys: ["Enter"] }]
+	},
+	codex: {
+		markers: [["Do you trust the contents of this directory?", "Yes, continue"], ["Trust this folder?", "Trust and continue"]],
+		accept: [{
+			text: "1",
+			until: /›\s*1\.\s*(?:Yes, continue|Trust and continue)/
+		}, { keys: ["Enter"] }]
+	},
+	cursor: {
+		markers: [["Workspace Trust Required", "Trust this workspace"]],
+		accept: [{ text: "a" }]
+	}
+};
+const collapse = (s) => s.replace(/\s+/g, " ");
+/** Whether `screen` shows `harness`'s folder-trust prompt. */
+function showsTrustPrompt(harness, screen) {
+	const shape = TRUST_PROMPTS[harness];
+	if (!shape) return false;
+	const flat = collapse(screen);
+	return shape.markers.some((set) => set.every((phrase) => flat.includes(collapse(phrase))));
+}
+/** What the pane prints once the harness hands it back to the shell. */
+const HARNESS_EXITED = "cyberlegion-harness-exited";
+/**
+* Typed after the launch command, so a harness that exits for any reason says so on screen; a shell
+* prompt has no wording of its own to look for. The empty quotes keep the typed line from matching.
+*/
+const EXIT_ECHO = "; echo cyberlegion-harness-''exited";
+/** A dialog's footer, as Claude Code and Codex draw it under a list of choices. */
+const DIALOG_FOOTER = /enter (?:to )?(?:confirm|continue|select)\b.*\besc (?:to )?(?:cancel|back|quit|exit)\b/i;
+const TRUST_QUESTION = /\btrust (?:this|the|these)\b[^?]{0,120}\?/i;
+const CHOICE = /^[\s│]*(?:[❯›▶>]\s*)?(?:\d\.\s*|\[\w\]\s*)?(?:yes|no|trust|quit|exit)\b/im;
+const exited = (screen) => screen.includes(HARNESS_EXITED);
+/**
+* A dialog no marker knows: a list of choices under a dialog footer, or under a question about trust.
+* Read by shape rather than wording, so the next rewording is still not typed into.
+*/
+function showsUnknownDialog(harness, screen) {
+	if (readPrompt(screen, harness).kind === "empty") return false;
+	if (screen.split("\n").some((row) => DIALOG_FOOTER.test(row))) return true;
+	return TRUST_QUESTION.test(collapse(screen)) && CHOICE.test(screen);
+}
+/** Whether `screen` is one the first message must not be typed into. */
+function blockedScreen(harness, screen) {
+	if (exited(screen)) return "exited";
+	if (showsTrustPrompt(harness, screen)) return "trust";
+	return showsUnknownDialog(harness, screen) ? "unrecognized" : void 0;
+}
+/** What a person is told about a blocked pane. */
+function blockedMessage(block, at) {
+	const { harness, folder, pane } = at;
+	if (block === "exited") return `${harness} in pane ${pane} exited back to the shell in ${folder}, so spawn sent no first message. A person must read the pane for why, fix that, then remove this unit and spawn again.`;
+	return `${harness} in pane ${pane} is showing ${block === "trust" ? "its folder-trust prompt" : "a dialog spawn does not recognize"} in ${folder}, so spawn sent no first message. The unit is registered and its brief written; a person must answer it in that pane, then nudge the unit to its brief.`;
+}
+/**
+* Watch a freshly-opened pane until its harness either shows its folder-trust prompt or settles on a
+* screen without one, and answer the prompt by `input.policy`.
+*
+* "Settled" means the screen has changed from its first read (the shell, still showing the launch
+* line while the harness loads) and then read the same `stableReads` times in a row. A harness that
+* never draws within the timeout, or a screen that stays blank for `blankReads` reads, is
+* `unsettled`: no evidence of a prompt, so the caller rings as it would have before. Only the screen is read; no harness config file is consulted, so what counts is
+* what the harness itself decided to show.
+*/
+async function answerTrustPrompt(adapter, exec, target, input, opts = {}) {
+	const pollMs = opts.pollMs ?? 500;
+	const timeoutMs = opts.timeoutMs ?? 2e4;
+	const stableReads = opts.stableReads ?? 3;
+	const blankReads = opts.blankReads ?? 6;
+	const keyDelayMs = opts.keyDelayMs ?? 1e3;
+	const attempts = opts.attempts ?? 5;
+	const sleep = opts.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
+	const read = () => {
+		try {
+			return adapter.read(exec, target).text ?? "";
+		} catch {
+			return "";
+		}
+	};
+	const shown = (screen) => showsTrustPrompt(input.harness, screen);
+	const blocked = (state) => ({
+		state,
+		message: blockedMessage(state, input)
+	});
+	const unknown = (screen) => blockedScreen(input.harness, screen) === "unrecognized";
+	const first = read();
+	if (exited(first)) return blocked("exited");
+	let seen = shown(first);
+	let previous = first;
+	let changed = false;
+	let same = 1;
+	for (let waited = 0; !seen && waited < timeoutMs; waited += pollMs) {
+		await sleep(pollMs);
+		const screen = read();
+		if (exited(screen)) return blocked("exited");
+		if (shown(screen)) {
+			seen = true;
+			break;
+		}
+		if (screen !== first) changed = true;
+		same = screen === previous ? same + 1 : 1;
+		previous = screen;
+		if (same >= stableReads && unknown(screen)) return blocked("unrecognized");
+		if (changed && same >= stableReads) return { state: "none" };
+		if (!changed && first.trim() === "" && same >= blankReads) return { state: "unsettled" };
+	}
+	if (!seen) return unknown(previous) ? blocked("unrecognized") : { state: "unsettled" };
+	const where = `${input.harness} in pane ${input.pane} is asking whether to trust ${input.folder}`;
+	if (input.policy === "ask") return {
+		state: "needs-human",
+		message: `${where}. unit spawn does not trust a folder it did not create, so a person must answer that prompt. The unit is registered and its brief written; once the prompt is answered, nudge the unit to its brief.`
+	};
+	const shape = TRUST_PROMPTS[input.harness];
+	if (!shape) return { state: "unsettled" };
+	await sleep(keyDelayMs);
+	for (const move of shape.accept) {
+		let done = move.until ? move.until.test(read()) : false;
+		for (let attempt = 0; !done && attempt < attempts; attempt++) {
+			if (move.keys) adapter.sendKeys(exec, target, move.keys);
+			if (move.text) adapter.sendText(exec, target, move.text);
+			await sleep(pollMs);
+			done = move.until ? move.until.test(read()) : true;
+		}
+		if (!done) return exited(read()) ? blocked("exited") : stuck(where);
+	}
+	for (let attempt = 0; attempt < attempts; attempt++) {
+		const screen = read();
+		if (exited(screen)) return blocked("exited");
+		if (!shown(screen)) return { state: "accepted" };
+		await sleep(pollMs);
+	}
+	return stuck(where);
+}
+function stuck(where) {
+	return {
+		state: "stuck",
+		message: `${where}, and the prompt is still showing after spawn sent the keys that accept it. A person must answer it.`
+	};
 }
 // src/console/doorbell.ts
 /** The doorbell text delivered to a woken recipient; also the standalone `unit nudge` default. */
@@ -13481,10 +13663,15 @@ async function wakeSpawn(getAdapter, exec, input, nudgeOpts = SPAWN_NUDGE_OPTS, 
 	try {
 		const adapter = getAdapter();
 		const doorbell = (input.resumed ? resumeDoorbell : spawnDoorbell)(wakeBriefCopy(input.briefPath, input.briefCacheDir));
+		const harness = input.harness;
+		const refuse = harness ? (screen) => blockedScreen(harness, screen) : void 0;
+		const already = refuse?.(adapter.read(exec, input.target).text ?? "");
+		if (already) throw new RingRefused(already);
 		await withDraftGuard(adapter, exec, input.target, () => ringTurn(adapter, exec, input.target, doorbell, {
 			...nudgeOpts,
 			requirePosted: true,
-			harness: input.harness
+			harness: input.harness,
+			refuse
 		}), {
 			...guardOpts,
 			harness: input.harness,
@@ -13495,126 +13682,15 @@ async function wakeSpawn(getAdapter, exec, input, nudgeOpts = SPAWN_NUDGE_OPTS, 
 			pane: input.target.id
 		};
 	} catch (err) {
+		const warning = err instanceof Error ? err.message : String(err);
+		const blocked = err instanceof RingRefused ? { blocked: err.reason } : {};
 		return {
 			rung: false,
 			pane: input.target.id,
-			warning: err instanceof Error ? err.message : String(err)
+			warning,
+			...blocked
 		};
 	}
-}
-// src/console/trust.ts
-/**
-* Each harness's folder-trust prompt, as it draws it, and the keys that accept it. Read from Claude
-* Code 2.1.286, Codex 0.153.4 (and its newer "Trust this folder?" wording), and cursor-agent
-* 2026.09.26, each opened in a real tmux pane on a folder it did not trust.
-*
-* Claude Code lists "No, exit" first and focuses it, so a bare Enter quits the harness. Its accept is
-* therefore Down, a check that the screen shows "Yes, I trust this folder" selected, and only then
-* Enter. Codex highlights its first option on `1` and confirms on Enter. cursor-agent takes `a`
-* directly.
-*/
-const TRUST_PROMPTS = {
-	claude: {
-		markers: [["Quick safety check", "Yes, I trust this folder"]],
-		accept: [{
-			keys: ["Down"],
-			until: /❯\s*Yes, I trust this folder/
-		}, { keys: ["Enter"] }]
-	},
-	codex: {
-		markers: [["Do you trust the contents of this directory?", "Yes, continue"], ["Trust this folder?", "Trust and continue"]],
-		accept: [{
-			text: "1",
-			until: /›\s*1\.\s*(?:Yes, continue|Trust and continue)/
-		}, { keys: ["Enter"] }]
-	},
-	cursor: {
-		markers: [["Workspace Trust Required", "Trust this workspace"]],
-		accept: [{ text: "a" }]
-	}
-};
-const collapse = (s) => s.replace(/\s+/g, " ");
-/** Whether `screen` shows `harness`'s folder-trust prompt. */
-function showsTrustPrompt(harness, screen) {
-	const shape = TRUST_PROMPTS[harness];
-	if (!shape) return false;
-	const flat = collapse(screen);
-	return shape.markers.some((set) => set.every((phrase) => flat.includes(collapse(phrase))));
-}
-/**
-* Watch a freshly-opened pane until its harness either shows its folder-trust prompt or settles on a
-* screen without one, and answer the prompt by `input.policy`.
-*
-* "Settled" means the screen has changed from its first read (the shell, still showing the launch
-* line while the harness loads) and then read the same `stableReads` times in a row. A harness that
-* never draws within the timeout, or a screen that stays blank for `blankReads` reads, is
-* `unsettled`: no evidence of a prompt, so the caller rings as it would have before. Only the screen is read; no harness config file is consulted, so what counts is
-* what the harness itself decided to show.
-*/
-async function answerTrustPrompt(adapter, exec, target, input, opts = {}) {
-	const pollMs = opts.pollMs ?? 500;
-	const timeoutMs = opts.timeoutMs ?? 2e4;
-	const stableReads = opts.stableReads ?? 3;
-	const blankReads = opts.blankReads ?? 6;
-	const keyDelayMs = opts.keyDelayMs ?? 1e3;
-	const attempts = opts.attempts ?? 5;
-	const sleep = opts.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
-	const read = () => {
-		try {
-			return adapter.read(exec, target).text ?? "";
-		} catch {
-			return "";
-		}
-	};
-	const shown = (screen) => showsTrustPrompt(input.harness, screen);
-	const first = read();
-	let seen = shown(first);
-	let previous = first;
-	let changed = false;
-	let same = 1;
-	for (let waited = 0; !seen && waited < timeoutMs; waited += pollMs) {
-		await sleep(pollMs);
-		const screen = read();
-		if (shown(screen)) {
-			seen = true;
-			break;
-		}
-		if (screen !== first) changed = true;
-		same = screen === previous ? same + 1 : 1;
-		previous = screen;
-		if (changed && same >= stableReads) return { state: "none" };
-		if (!changed && first.trim() === "" && same >= blankReads) return { state: "unsettled" };
-	}
-	if (!seen) return { state: "unsettled" };
-	const where = `${input.harness} in pane ${input.pane} is asking whether to trust ${input.folder}`;
-	if (input.policy === "ask") return {
-		state: "needs-human",
-		message: `${where}. unit spawn does not trust a folder it did not create, so a person must answer that prompt. The unit is registered and its brief written; once the prompt is answered, nudge the unit to its brief.`
-	};
-	const shape = TRUST_PROMPTS[input.harness];
-	if (!shape) return { state: "unsettled" };
-	await sleep(keyDelayMs);
-	for (const move of shape.accept) {
-		let done = move.until ? move.until.test(read()) : false;
-		for (let attempt = 0; !done && attempt < attempts; attempt++) {
-			if (move.keys) adapter.sendKeys(exec, target, move.keys);
-			if (move.text) adapter.sendText(exec, target, move.text);
-			await sleep(pollMs);
-			done = move.until ? move.until.test(read()) : true;
-		}
-		if (!done) return stuck(where);
-	}
-	for (let attempt = 0; attempt < attempts; attempt++) {
-		if (!shown(read())) return { state: "accepted" };
-		await sleep(pollMs);
-	}
-	return stuck(where);
-}
-function stuck(where) {
-	return {
-		state: "stuck",
-		message: `${where}, and the prompt is still showing after spawn sent the keys that accept it. A person must answer it.`
-	};
 }
 // src/mux-select.ts
 /**
@@ -13908,7 +13984,7 @@ async function spawn(ctx, input) {
 	const id = randomId();
 	const primaryRoot$1 = input.cwd !== void 0 && input.cwdOwnRepo === true ? primaryRootOf$1(exec, input.cwd) : input.repo ? await primaryRootOfRepo(exec, input.repo) : await primaryRoot({ exec: asyncExec(exec) });
 	const launch = input.command ?? launchMap[harness];
-	const launchLine = () => composeLaunchLine(ctx, sessionAdapter.name, id, launch);
+	const launchLine = () => composeLaunchLine(ctx, sessionAdapter.name, id, launch) + EXIT_ECHO;
 	const from = callerPane(sessionAdapter, normalizedEnv);
 	let cwd;
 	let worktree;
@@ -14050,7 +14126,9 @@ async function spawn(ctx, input) {
 * it would answer it wrongly (Claude Code's focused option is "No, exit"). A worktree spawn made the
 * folder from the caller's own repository, so its prompt is accepted. A `--cwd` folder was not made
 * here, so its prompt is left for a person. A prompt left showing either way rings nothing and is
-* reported as `trustBlocked`, a failure the caller must surface, not a best-effort warning.
+* reported as `trustBlocked`, a failure the caller must surface, not a best-effort warning. So is a
+* pane that shows a dialog spawn does not know, or has gone back to the shell, whether seen while
+* the prompt is watched for or when the doorbell is about to be typed.
 */
 async function spawnAndWake(ctx, input, options = {}) {
 	const res = await spawn(ctx, input);
@@ -14072,7 +14150,7 @@ async function spawnAndWake(ctx, input, options = {}) {
 */
 async function settleSpawnTrust(ctx, res, options) {
 	const trust = await settleTrust(ctx, res, options.trustOpts, options.trustFolder);
-	if (trust.state === "needs-human" || trust.state === "stuck") return {
+	if ("message" in trust) return {
 		rung: false,
 		trust: trust.state,
 		trustBlocked: trust.message
@@ -14094,6 +14172,18 @@ async function ringSpawnFirstTurn(ctx, res, trust, options) {
 		noWake: options.noWake || !briefPath,
 		harness: res.agent.harness
 	}, options.nudgeOpts);
+	if (wake.blocked) {
+		const at = {
+			harness: res.agent.harness,
+			folder: res.agent.cwd,
+			pane: res.pane
+		};
+		return {
+			rung: false,
+			trust: wake.blocked === "trust" ? "needs-human" : wake.blocked,
+			trustBlocked: blockedMessage(wake.blocked, at)
+		};
+	}
 	return {
 		rung: wake.rung,
 		trust: trust.trust,
@@ -15630,13 +15720,7 @@ async function spawnPresence(ctx, owner, options = {}) {
 		});
 		current.presence = res.agent.id;
 		saveAgent(ctx.store, current);
-		const unbind = () => {
-			const latest = loadAgent(ctx.store, owner.id);
-			if (latest?.presence !== res.agent.id) return false;
-			latest.presence = void 0;
-			saveAgent(ctx.store, latest);
-			return true;
-		};
+		const unbind = () => unbindPresence(ctx, owner.id, res.agent.id);
 		let trust;
 		try {
 			trust = await settleSpawnTrust(ctx, res, {
@@ -15658,8 +15742,10 @@ async function spawnPresence(ctx, owner, options = {}) {
 		kind: "existing",
 		presence: outcome.existing
 	};
-	const { spawned: res, trust, unbound } = outcome;
+	const { spawned: res, trust } = outcome;
+	let { unbound } = outcome;
 	const turn = trust.trustBlocked ? trust : await ringSpawnFirstTurn(ctx, res, trust, options);
+	if (!trust.trustBlocked && turn.trustBlocked) unbound = unbindPresence(ctx, owner.id, res.agent.id);
 	return {
 		kind: "spawned",
 		presence: res.agent,
@@ -15667,6 +15753,14 @@ async function spawnPresence(ctx, owner, options = {}) {
 		unbound,
 		...turn
 	};
+}
+/** Release a standing owner's presence if `unitId` is still it — never one a `unit claim` moved on. */
+function unbindPresence(ctx, ownerId, unitId) {
+	const latest = loadAgent(ctx.store, ownerId);
+	if (latest?.presence !== unitId) return false;
+	latest.presence = void 0;
+	saveAgent(ctx.store, latest);
+	return true;
 }
 // src/project.ts
 /**
@@ -17643,14 +17737,15 @@ function withSpawnOptions(cmd) {
 	])).option("--no-wake", "suppress the first-turn doorbell (spawn idle; the caller drives the first turn itself)");
 }
 /**
-* A spawn left at its harness's folder-trust prompt is a failure the caller must see, not a
-* best-effort warning: the unit cannot read its brief until a person answers the prompt. The spawn
-* still landed, so the report names the step that finishes it, and the exit code is non-zero.
+* A spawn whose pane cannot take its first turn — a trust prompt or unknown dialog left showing, or a
+* harness that exited — is a failure the caller must see, not a best-effort warning. The spawn still
+* landed, so the report names the step that finishes it, and the exit code is non-zero.
 */
 function reportTrustBlocked(res) {
 	if (!res.trustBlocked) return;
 	console.error(res.trustBlocked);
-	if (res.agent.brief) {
+	if (res.trust === "exited") console.error(`then: cyberlegion unit close ${res.agent.handle}`);
+	else if (res.agent.brief) {
 		const doorbell = spawnDoorbell(res.agent.brief).replaceAll("'", "'\\''");
 		console.error(`then: cyberlegion unit nudge ${res.agent.handle} --message '${doorbell}'`);
 	}
@@ -18068,6 +18163,7 @@ syncsUnits(withSpawnOptions(service.command("start"))).description("resolve the 
 				warning = spawned.warning;
 				reportTrustBlocked(spawned);
 				reportBaseFallback(spawned);
+				if (spawned.trust === "exited") throw new Error(`unit "${spawned.agent.handle}" did not start`);
 				return {
 					unit: spawned.agent.id,
 					pane: spawned.pane

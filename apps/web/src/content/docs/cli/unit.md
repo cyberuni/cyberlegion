@@ -294,7 +294,19 @@ When the prompt is left showing, either because it was left for a person or beca
 clear after the accept keys, spawn rings nothing. It names the folder, the harness, and the pane on
 stderr, prints the `unit nudge` command that delivers the first turn afterwards, and exits non-zero.
 The peer is still registered. The `trust` field reads `none` (no prompt), `accepted`,
-`needs-human`, `stuck`, or `unsettled` (the screen never settled, so spawn rang as usual).
+`needs-human`, `stuck`, `unrecognized`, `exited`, or `unsettled` (the screen never settled, so
+spawn rang as usual).
+
+Spawn also types nothing into a pane that is not an agent. It checks while it watches for the
+prompt, and again before it types the first turn.
+
+- `unrecognized`: the pane shows a dialog spawn does not know, such as a reworded trust question. A
+  person must answer it, then run the printed `unit nudge` command.
+- `exited`: the harness handed the pane back to the shell. The launch line ends with an `echo` that
+  marks this. Read the pane for why, run the printed `unit close` command, and spawn again.
+  `service start` does not record such a unit as the service's owner.
+
+Both ring nothing and exit non-zero.
 
 ## close
 

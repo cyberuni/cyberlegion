@@ -82,14 +82,7 @@ export async function spawnPresence(
 		saveAgent(ctx.store, current)
 		// Still under the lock: no other delivery may find this presence and ring it while its trust
 		// prompt may be showing — a ring typed there answers the prompt wrongly.
-		// Release the presence again if this unit is still it — never a presence a `unit claim` moved on.
-		const unbind = (): boolean => {
-			const latest = loadAgent(ctx.store, owner.id)
-			if (latest?.presence !== res.agent.id) return false
-			latest.presence = undefined
-			saveAgent(ctx.store, latest)
-			return true
-		}
+		const unbind = (): boolean => unbindPresence(ctx, owner.id, res.agent.id)
 		let trust: Awaited<ReturnType<typeof settleSpawnTrust>>
 		try {
 			trust = await settleSpawnTrust(ctx, res, { ...options, trustFolder: true })
@@ -102,7 +95,19 @@ export async function spawnPresence(
 		return { spawned: res, trust, unbound }
 	})
 	if (outcome.existing) return { kind: 'existing', presence: outcome.existing }
-	const { spawned: res, trust, unbound } = outcome
+	const { spawned: res, trust } = outcome
+	let { unbound } = outcome
 	const turn = trust.trustBlocked ? trust : await ringSpawnFirstTurn(ctx, res, trust, options)
+	// The ring can find the pane blocked too, after the lock is gone; unbind the same way.
+	if (!trust.trustBlocked && turn.trustBlocked) unbound = unbindPresence(ctx, owner.id, res.agent.id)
 	return { kind: 'spawned', presence: res.agent, pane: res.pane, unbound, ...turn }
+}
+
+/** Release a standing owner's presence if `unitId` is still it — never one a `unit claim` moved on. */
+function unbindPresence(ctx: IdContext, ownerId: string, unitId: string): boolean {
+	const latest = loadAgent(ctx.store, ownerId)
+	if (latest?.presence !== unitId) return false
+	latest.presence = undefined
+	saveAgent(ctx.store, latest)
+	return true
 }
