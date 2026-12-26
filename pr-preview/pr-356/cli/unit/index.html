@@ -1,0 +1,728 @@
+<!DOCTYPE html><html lang="en" dir="ltr" data-theme="dark" data-has-toc data-has-sidebar data-astro-cid-evohjfno><head><meta name="robots" content="noindex"><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>CLI: unit | cyberlegion</title><link rel="canonical" href="https://cyberuni.github.io/cyberlegion/pr-preview/pr-356/cli/unit/"/><link rel="sitemap" href="/cyberlegion/pr-preview/pr-356/sitemap-index.xml"/><link rel="shortcut icon" href="/cyberlegion/pr-preview/pr-356/favicon.svg" type="image/svg+xml"/><meta name="generator" content="Astro v7.5.3"/><meta name="generator" content="Starlight v0.43.3"/><meta property="og:title" content="CLI: unit"/><meta property="og:type" content="article"/><meta property="og:url" content="https://cyberuni.github.io/cyberlegion/pr-preview/pr-356/cli/unit/"/><meta property="og:locale" content="en"/><meta property="og:description" content="CLI reference for cyberlegion unit: register, discover, spawn, and reap addressable legion units."/><meta property="og:site_name" content="cyberlegion"/><meta name="twitter:card" content="summary_large_image"/><meta name="description" content="CLI reference for cyberlegion unit: register, discover, spawn, and reap addressable legion units."/><script>
+	(() => {
+		const storedTheme =
+			typeof localStorage !== 'undefined' && localStorage.getItem('starlight-theme');
+		const theme =
+			storedTheme ||
+			(window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+		document.documentElement.dataset.theme = theme === 'light' ? 'light' : 'dark';
+	})();
+</script><link rel="stylesheet" href="/cyberlegion/pr-preview/pr-356/_astro/print.C9eyqPGL.css" media="print"><link rel="stylesheet" href="/cyberlegion/pr-preview/pr-356/_astro/common.Cigy3neF.css"><style>@layer starlight.components.icon{svg[data-astro-cid-hchgl6ch]{color:var(--sl-icon-color);font-size:var(--sl-icon-size,1em);width:1em;height:1em;overflow:visible}}
+</style><script type="module" src="/cyberlegion/pr-preview/pr-356/_astro/page.DAczVPFL.js"></script></head><body data-astro-cid-evohjfno><a class="sl-skip-link" href="#_top" data-astro-cid-acr7vs6x>Skip to content</a><div class="page sl-flex" data-astro-cid-zzaucjr5><header class="header" data-astro-cid-zzaucjr5><div class="header" data-astro-cid-65ji7627><div class="title-wrapper sl-flex" data-astro-cid-65ji7627><a href="/cyberlegion/pr-preview/pr-356/" class="site-title sl-flex" data-astro-cid-o4ko4kab><span translate="no" data-astro-cid-o4ko4kab>cyberlegion</span></a></div><div class="sl-flex print:hidden" data-astro-cid-65ji7627><site-search data-translations="{&quot;placeholder&quot;:&quot;Search&quot;}" data-astro-cid-w6i2wify="true"><button data-open-modal disabled aria-label="Search" aria-keyshortcuts="Control+K" data-astro-cid-w6i2wify><svg data-astro-cid-w6i2wify="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hchgl6ch><path d="M21.71 20.29 18 16.61A9 9 0 1 0 16.61 18l3.68 3.68a.999.999 0 0 0 1.42 0 1 1 0 0 0 0-1.39ZM11 18a7 7 0 1 1 0-14 7 7 0 0 1 0 14Z"/></svg><span class="sl-hidden md:sl-block" aria-hidden="true" data-astro-cid-w6i2wify>Search</span><kbd class="sl-hidden md:sl-flex" style="display: none" data-astro-cid-w6i2wify><kbd data-astro-cid-w6i2wify>Ctrl</kbd><kbd data-astro-cid-w6i2wify>K</kbd></kbd></button><dialog style="padding: 0" aria-label="Search" data-astro-cid-w6i2wify><div class="dialog-frame sl-flex" data-astro-cid-w6i2wify><button data-close-modal class="sl-flex md:sl-hidden" data-astro-cid-w6i2wify>Cancel</button><div class="search-container" data-astro-cid-w6i2wify><div id="starlight__search" data-astro-cid-w6i2wify></div></div></div></dialog></site-search><script>
+	(() => {
+		const openBtn = document.querySelector('button[data-open-modal]');
+		const shortcut = openBtn?.querySelector('kbd');
+		if (!openBtn || !(shortcut instanceof HTMLElement)) return;
+		const platformKey = shortcut.querySelector('kbd');
+		if (platformKey && /(Mac|iPhone|iPod|iPad)/i.test(navigator.platform)) {
+			platformKey.textContent = '⌘';
+			openBtn.setAttribute('aria-keyshortcuts', 'Meta+K');
+		}
+		shortcut.style.display = '';
+	})();
+</script><script type="module" src="/cyberlegion/pr-preview/pr-356/_astro/Search.astro_astro_type_script_index_0_lang.ClJ5B0Z8.js"></script></div><div class="sl-hidden md:sl-flex print:hidden right-group" data-astro-cid-65ji7627><div class="sl-flex social-icons" data-astro-cid-65ji7627><a href="https://github.com/cyberuni/cyberlegion" rel="me" class="sl-flex" data-astro-cid-552zkukn><span class="sr-only" data-astro-cid-552zkukn>GitHub</span><svg data-astro-cid-552zkukn="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hchgl6ch><path d="M12 .3a12 12 0 0 0-3.8 23.38c.6.12.83-.26.83-.57L9 21.07c-3.34.72-4.04-1.61-4.04-1.61-.55-1.39-1.34-1.76-1.34-1.76-1.08-.74.09-.73.09-.73 1.2.09 1.83 1.24 1.83 1.24 1.08 1.83 2.81 1.3 3.5 1 .1-.78.42-1.31.76-1.61-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.14-.3-.54-1.52.1-3.18 0 0 1-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.28-1.55 3.29-1.23 3.29-1.23.64 1.66.24 2.88.12 3.18a4.65 4.65 0 0 1 1.23 3.22c0 4.61-2.8 5.63-5.48 5.92.42.36.81 1.1.81 2.22l-.01 3.29c0 .31.2.69.82.57A12 12 0 0 0 12 .3Z"/></svg></a></div><starlight-theme-select data-astro-cid-wuyfwkgj="true"><label style="--sl-select-width: 6.25em" data-astro-cid-5tw4nos2><span class="sr-only" data-astro-cid-5tw4nos2>Select theme</span><span class="icon label-icon" data-astro-cid-5tw4nos2><svg class="sl-theme-icon-dark" data-astro-cid-wuyfwkgj="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hchgl6ch><path d="M21.64 13a1 1 0 0 0-1.05-.14 8.049 8.049 0 0 1-3.37.73 8.15 8.15 0 0 1-8.14-8.1 8.59 8.59 0 0 1 .25-2A1 1 0 0 0 8 2.36a10.14 10.14 0 1 0 14 11.69 1 1 0 0 0-.36-1.05Zm-9.5 6.69A8.14 8.14 0 0 1 7.08 5.22v.27a10.15 10.15 0 0 0 10.14 10.14 9.784 9.784 0 0 0 2.1-.22 8.11 8.11 0 0 1-7.18 4.32v-.04Z"/></svg><svg class="sl-theme-icon-light" data-astro-cid-wuyfwkgj="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hchgl6ch><path d="M5 12a1 1 0 0 0-1-1H3a1 1 0 0 0 0 2h1a1 1 0 0 0 1-1Zm.64 5-.71.71a1 1 0 0 0 0 1.41 1 1 0 0 0 1.41 0l.71-.71A1 1 0 0 0 5.64 17ZM12 5a1 1 0 0 0 1-1V3a1 1 0 0 0-2 0v1a1 1 0 0 0 1 1Zm5.66 2.34a1 1 0 0 0 .7-.29l.71-.71a1 1 0 1 0-1.41-1.41l-.66.71a1 1 0 0 0 0 1.41 1 1 0 0 0 .66.29Zm-12-.29a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.71-.71a1.004 1.004 0 1 0-1.43 1.41l.73.71ZM21 11h-1a1 1 0 0 0 0 2h1a1 1 0 0 0 0-2Zm-2.64 6A1 1 0 0 0 17 18.36l.71.71a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.76-.66ZM12 6.5a5.5 5.5 0 1 0 5.5 5.5A5.51 5.51 0 0 0 12 6.5Zm0 9a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Zm0 3.5a1 1 0 0 0-1 1v1a1 1 0 0 0 2 0v-1a1 1 0 0 0-1-1Z"/></svg><svg class="sl-theme-icon-auto" data-astro-cid-wuyfwkgj="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hchgl6ch><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg></span><select autocomplete="off" data-astro-cid-5tw4nos2><option value="dark" data-astro-cid-5tw4nos2>Dark</option><option value="light" data-astro-cid-5tw4nos2>Light</option><option value="auto" selected data-astro-cid-5tw4nos2>Auto</option></select><svg class="icon caret" data-astro-cid-5tw4nos2="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hchgl6ch><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg></label></starlight-theme-select><script>(() => {
+		const theme = (typeof localStorage !== 'undefined' && localStorage.getItem('starlight-theme'));
+		if (theme) document.querySelectorAll('starlight-theme-select select').forEach((s) => { s.value = theme; });
+	})();</script><script type="module">var e=`starlight-theme`,t=e=>e===`auto`||e===`dark`||e===`light`?e:`auto`,n=()=>t(typeof localStorage<`u`&&localStorage.getItem(e)),r=()=>matchMedia(`(prefers-color-scheme: light)`).matches?`light`:`dark`;function i(t){document.querySelectorAll(`starlight-theme-select select`).forEach(e=>{e.value=t}),document.documentElement.dataset.theme=t===`auto`?r():t,function(t){typeof localStorage<`u`&&localStorage.setItem(e,t===`light`||t===`dark`?t:``)}(t)}matchMedia(`(prefers-color-scheme: light)`).addEventListener(`change`,()=>{n()===`auto`&&i(`auto`)});var a=class extends HTMLElement{constructor(){super(),i(n()),this.querySelector(`select`)?.addEventListener(`change`,e=>{e.currentTarget instanceof HTMLSelectElement&&i(t(e.currentTarget.value))})}};customElements.define(`starlight-theme-select`,a);</script><script type="module">var e=class extends HTMLElement{constructor(){super();let e=this.querySelector(`select`);e&&(e.addEventListener(`change`,e=>{e.currentTarget instanceof HTMLSelectElement&&(window.location.pathname=e.currentTarget.value)}),window.addEventListener(`pageshow`,t=>{if(!t.persisted)return;let n=e.querySelector(`option[selected]`)?.index;n!==e.selectedIndex&&(e.selectedIndex=n??0)}))}};customElements.define(`starlight-lang-select`,e);</script></div></div></header><nav class="sidebar print:hidden" aria-label="Main" data-astro-cid-zzaucjr5><button popovertarget="starlight__sidebar" class="sl-menu-button sl-flex md:sl-hidden print:hidden" data-astro-cid-5q2326pb><svg class="open-menu" data-astro-cid-5q2326pb="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hchgl6ch><path d="M3 8h18a1 1 0 1 0 0-2H3a1 1 0 0 0 0 2Zm18 8H3a1 1 0 0 0 0 2h18a1 1 0 0 0 0-2Zm0-5H3a1 1 0 0 0 0 2h18a1 1 0 0 0 0-2Z"/></svg><svg class="close-menu" data-astro-cid-5q2326pb="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hchgl6ch><path d="m13.41 12 6.3-6.29a1.004 1.004 0 1 0-1.42-1.42L12 10.59l-6.29-6.3a1.004 1.004 0 0 0-1.42 1.42l6.3 6.29-6.3 6.29a1 1 0 0 0 0 1.42.998.998 0 0 0 1.42 0l6.29-6.3 6.29 6.3a.999.999 0 0 0 1.42 0 1 1 0 0 0 0-1.42L13.41 12Z"/></svg><span class="sr-only" data-astro-cid-5q2326pb>Menu</span></button><script type="module">var e=class extends HTMLElement{constructor(){super();let e=matchMedia(`(min-width: 50em)`),t=()=>{this.popover=e.matches?null:`auto`};t(),e.addEventListener(`change`,()=>t()),this.addEventListener(`toggle`,({newState:e})=>this.trapFocus(e===`open`))}trapFocus(e){document.querySelectorAll(`.main-frame, .sl-skip-link`).forEach(t=>{t.toggleAttribute(`inert`,e)})}};customElements.define(`sl-sidebar-pane`,e);</script><sl-sidebar-pane popover id="starlight__sidebar" class="sidebar-pane" data-astro-cid-zzaucjr5="true"><div class="sidebar-content sl-flex" data-astro-cid-zzaucjr5><sl-sidebar-state-persist data-hash="1qrk4ku" data-astro-cid-vzd56s43="true"><script aria-hidden="true">
+		(() => {
+			try {
+				if (!matchMedia('(min-width: 50em)').matches) return;
+				/** @type {HTMLElement | null} */
+				const target = document.querySelector('sl-sidebar-state-persist');
+				const state = JSON.parse(sessionStorage.getItem('sl-sidebar-state') || '0');
+				if (!target || !state || target.dataset.hash !== state.hash) return;
+				window._starlightScrollRestore = state.scroll;
+				customElements.define(
+					'sl-sidebar-restore',
+					class SidebarRestore extends HTMLElement {
+						connectedCallback() {
+							try {
+								const idx = parseInt(this.dataset.index || '');
+								const details = this.closest('details');
+								if (details && typeof state.open[idx] === 'boolean') details.open = state.open[idx];
+							} catch {}
+						}
+					}
+				);
+			} catch {}
+		})();
+	</script><ul class="top-level" data-astro-cid-w4j437pd><li data-astro-cid-w4j437pd><details open data-astro-cid-w4j437pd><summary data-astro-cid-w4j437pd><span class="group-label" data-astro-cid-w4j437pd><span class="large" data-astro-cid-w4j437pd>Getting Started</span></span><svg class="caret" data-astro-cid-w4j437pd="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hchgl6ch><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="0"></sl-sidebar-restore><ul data-astro-cid-w4j437pd><li data-astro-cid-w4j437pd><a href="/cyberlegion/pr-preview/pr-356/getting-started/introduction/" data-astro-cid-w4j437pd><span data-astro-cid-w4j437pd>Introduction</span></a></li><li data-astro-cid-w4j437pd><a href="/cyberlegion/pr-preview/pr-356/getting-started/installation/" data-astro-cid-w4j437pd><span data-astro-cid-w4j437pd>Installation</span></a></li></ul></details></li><li data-astro-cid-w4j437pd><details open data-astro-cid-w4j437pd><summary data-astro-cid-w4j437pd><span class="group-label" data-astro-cid-w4j437pd><span class="large" data-astro-cid-w4j437pd>Skills</span></span><svg class="caret" data-astro-cid-w4j437pd="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hchgl6ch><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="1"></sl-sidebar-restore><ul data-astro-cid-w4j437pd><li data-astro-cid-w4j437pd><a href="/cyberlegion/pr-preview/pr-356/skills/" data-astro-cid-w4j437pd><span data-astro-cid-w4j437pd>Overview</span></a></li><li data-astro-cid-w4j437pd><a href="/cyberlegion/pr-preview/pr-356/skills/legate/" data-astro-cid-w4j437pd><span data-astro-cid-w4j437pd>legate</span></a></li><li data-astro-cid-w4j437pd><a href="/cyberlegion/pr-preview/pr-356/skills/init-cyberlegion/" data-astro-cid-w4j437pd><span data-astro-cid-w4j437pd>init-cyberlegion</span></a></li><li data-astro-cid-w4j437pd><a href="/cyberlegion/pr-preview/pr-356/skills/manage-inbox/" data-astro-cid-w4j437pd><span data-astro-cid-w4j437pd>manage-inbox</span></a></li></ul></details></li><li data-astro-cid-w4j437pd><details open data-astro-cid-w4j437pd><summary data-astro-cid-w4j437pd><span class="group-label" data-astro-cid-w4j437pd><span class="large" data-astro-cid-w4j437pd>CLI Reference</span></span><svg class="caret" data-astro-cid-w4j437pd="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hchgl6ch><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="2"></sl-sidebar-restore><ul data-astro-cid-w4j437pd><li data-astro-cid-w4j437pd><a href="/cyberlegion/pr-preview/pr-356/cli/" data-astro-cid-w4j437pd><span data-astro-cid-w4j437pd>Overview</span></a></li><li data-astro-cid-w4j437pd><a href="/cyberlegion/pr-preview/pr-356/cli/unit/" aria-current="page" data-astro-cid-w4j437pd><span data-astro-cid-w4j437pd>unit</span></a></li><li data-astro-cid-w4j437pd><a href="/cyberlegion/pr-preview/pr-356/cli/project/" data-astro-cid-w4j437pd><span data-astro-cid-w4j437pd>project</span></a></li><li data-astro-cid-w4j437pd><a href="/cyberlegion/pr-preview/pr-356/cli/service/" data-astro-cid-w4j437pd><span data-astro-cid-w4j437pd>service</span></a></li><li data-astro-cid-w4j437pd><a href="/cyberlegion/pr-preview/pr-356/cli/mail/" data-astro-cid-w4j437pd><span data-astro-cid-w4j437pd>mail</span></a></li><li data-astro-cid-w4j437pd><a href="/cyberlegion/pr-preview/pr-356/cli/agent/" data-astro-cid-w4j437pd><span data-astro-cid-w4j437pd>agent</span></a></li><li data-astro-cid-w4j437pd><a href="/cyberlegion/pr-preview/pr-356/cli/mux/" data-astro-cid-w4j437pd><span data-astro-cid-w4j437pd>mux</span></a></li><li data-astro-cid-w4j437pd><a href="/cyberlegion/pr-preview/pr-356/cli/attach/" data-astro-cid-w4j437pd><span data-astro-cid-w4j437pd>attach</span></a></li><li data-astro-cid-w4j437pd><a href="/cyberlegion/pr-preview/pr-356/cli/init/" data-astro-cid-w4j437pd><span data-astro-cid-w4j437pd>init</span></a></li><li data-astro-cid-w4j437pd><a href="/cyberlegion/pr-preview/pr-356/cli/admin/" data-astro-cid-w4j437pd><span data-astro-cid-w4j437pd>admin</span></a></li></ul></details></li><li data-astro-cid-w4j437pd><details open data-astro-cid-w4j437pd><summary data-astro-cid-w4j437pd><span class="group-label" data-astro-cid-w4j437pd><span class="large" data-astro-cid-w4j437pd>Concepts</span></span><svg class="caret" data-astro-cid-w4j437pd="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hchgl6ch><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="3"></sl-sidebar-restore><ul data-astro-cid-w4j437pd><li data-astro-cid-w4j437pd><a href="/cyberlegion/pr-preview/pr-356/concepts/spine/" data-astro-cid-w4j437pd><span data-astro-cid-w4j437pd>The Spine</span></a></li><li data-astro-cid-w4j437pd><a href="/cyberlegion/pr-preview/pr-356/concepts/architecture/" data-astro-cid-w4j437pd><span data-astro-cid-w4j437pd>Architecture</span></a></li><li data-astro-cid-w4j437pd><a href="/cyberlegion/pr-preview/pr-356/concepts/mail-model/" data-astro-cid-w4j437pd><span data-astro-cid-w4j437pd>Mail Model</span></a></li></ul></details></li><li data-astro-cid-w4j437pd><details open data-astro-cid-w4j437pd><summary data-astro-cid-w4j437pd><span class="group-label" data-astro-cid-w4j437pd><span class="large" data-astro-cid-w4j437pd>Reference</span></span><svg class="caret" data-astro-cid-w4j437pd="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hchgl6ch><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="4"></sl-sidebar-restore><ul data-astro-cid-w4j437pd><li data-astro-cid-w4j437pd><a href="/cyberlegion/pr-preview/pr-356/reference/glossary/" data-astro-cid-w4j437pd><span data-astro-cid-w4j437pd>Glossary</span></a></li></ul></details></li></ul><script aria-hidden="true">
+		(() => {
+			const scroller = document.getElementById('starlight__sidebar');
+			if (!window._starlightScrollRestore || !scroller) return;
+			scroller.scrollTop = window._starlightScrollRestore;
+			delete window._starlightScrollRestore;
+		})();
+	</script></sl-sidebar-state-persist><div class="md:sl-hidden"><div class="mobile-preferences sl-flex" data-astro-cid-zxgkf2gr><div class="social-icons" data-astro-cid-zxgkf2gr><a href="https://github.com/cyberuni/cyberlegion" rel="me" class="sl-flex" data-astro-cid-552zkukn><span class="sr-only" data-astro-cid-552zkukn>GitHub</span><svg data-astro-cid-552zkukn="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hchgl6ch><path d="M12 .3a12 12 0 0 0-3.8 23.38c.6.12.83-.26.83-.57L9 21.07c-3.34.72-4.04-1.61-4.04-1.61-.55-1.39-1.34-1.76-1.34-1.76-1.08-.74.09-.73.09-.73 1.2.09 1.83 1.24 1.83 1.24 1.08 1.83 2.81 1.3 3.5 1 .1-.78.42-1.31.76-1.61-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.14-.3-.54-1.52.1-3.18 0 0 1-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.28-1.55 3.29-1.23 3.29-1.23.64 1.66.24 2.88.12 3.18a4.65 4.65 0 0 1 1.23 3.22c0 4.61-2.8 5.63-5.48 5.92.42.36.81 1.1.81 2.22l-.01 3.29c0 .31.2.69.82.57A12 12 0 0 0 12 .3Z"/></svg></a></div><starlight-theme-select data-astro-cid-wuyfwkgj="true"><label style="--sl-select-width: 6.25em" data-astro-cid-5tw4nos2><span class="sr-only" data-astro-cid-5tw4nos2>Select theme</span><span class="icon label-icon" data-astro-cid-5tw4nos2><svg class="sl-theme-icon-dark" data-astro-cid-wuyfwkgj="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hchgl6ch><path d="M21.64 13a1 1 0 0 0-1.05-.14 8.049 8.049 0 0 1-3.37.73 8.15 8.15 0 0 1-8.14-8.1 8.59 8.59 0 0 1 .25-2A1 1 0 0 0 8 2.36a10.14 10.14 0 1 0 14 11.69 1 1 0 0 0-.36-1.05Zm-9.5 6.69A8.14 8.14 0 0 1 7.08 5.22v.27a10.15 10.15 0 0 0 10.14 10.14 9.784 9.784 0 0 0 2.1-.22 8.11 8.11 0 0 1-7.18 4.32v-.04Z"/></svg><svg class="sl-theme-icon-light" data-astro-cid-wuyfwkgj="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hchgl6ch><path d="M5 12a1 1 0 0 0-1-1H3a1 1 0 0 0 0 2h1a1 1 0 0 0 1-1Zm.64 5-.71.71a1 1 0 0 0 0 1.41 1 1 0 0 0 1.41 0l.71-.71A1 1 0 0 0 5.64 17ZM12 5a1 1 0 0 0 1-1V3a1 1 0 0 0-2 0v1a1 1 0 0 0 1 1Zm5.66 2.34a1 1 0 0 0 .7-.29l.71-.71a1 1 0 1 0-1.41-1.41l-.66.71a1 1 0 0 0 0 1.41 1 1 0 0 0 .66.29Zm-12-.29a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.71-.71a1.004 1.004 0 1 0-1.43 1.41l.73.71ZM21 11h-1a1 1 0 0 0 0 2h1a1 1 0 0 0 0-2Zm-2.64 6A1 1 0 0 0 17 18.36l.71.71a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.76-.66ZM12 6.5a5.5 5.5 0 1 0 5.5 5.5A5.51 5.51 0 0 0 12 6.5Zm0 9a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Zm0 3.5a1 1 0 0 0-1 1v1a1 1 0 0 0 2 0v-1a1 1 0 0 0-1-1Z"/></svg><svg class="sl-theme-icon-auto" data-astro-cid-wuyfwkgj="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hchgl6ch><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg></span><select autocomplete="off" data-astro-cid-5tw4nos2><option value="dark" data-astro-cid-5tw4nos2>Dark</option><option value="light" data-astro-cid-5tw4nos2>Light</option><option value="auto" selected data-astro-cid-5tw4nos2>Auto</option></select><svg class="icon caret" data-astro-cid-5tw4nos2="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hchgl6ch><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg></label></starlight-theme-select><script>(() => {
+		const theme = (typeof localStorage !== 'undefined' && localStorage.getItem('starlight-theme'));
+		if (theme) document.querySelectorAll('starlight-theme-select select').forEach((s) => { s.value = theme; });
+	})();</script></div></div></div></sl-sidebar-pane></nav><div class="main-frame" data-astro-cid-zzaucjr5><script type="module">var e=document.getElementById(`starlight__sidebar`),t=e?.querySelector(`sl-sidebar-state-persist`),n=`sl-sidebar-state`,r=()=>{let r=[],i=t?.dataset.hash||``;try{let e=sessionStorage.getItem(n),t=JSON.parse(e||`{}`);Array.isArray(t.open)&&t.hash===i&&(r=t.open)}catch{}return{hash:i,open:r,scroll:e?.scrollTop||0}},i=e=>{try{sessionStorage.setItem(n,JSON.stringify(e))}catch{}},a=()=>i(r()),o=(e,t)=>{let n=r();n.open[t]=e,i(n)};t?.addEventListener(`click`,e=>{if(!(e.target instanceof Element))return;let t=e.target.closest(`summary`)?.closest(`details`);if(!t)return;let n=t.querySelector(`sl-sidebar-restore`),r=parseInt(n?.dataset.index||``);isNaN(r)||o(!t.open,r)}),addEventListener(`visibilitychange`,()=>{document.visibilityState===`hidden`&&a()});</script><div class="lg:sl-flex" data-astro-cid-fw55o3py><aside class="right-sidebar-container print:hidden" data-astro-cid-fw55o3py><div class="right-sidebar" data-astro-cid-fw55o3py><div class="lg:sl-hidden" data-astro-cid-jmomfxtd><mobile-starlight-toc data-min-h="2" data-max-h="3" data-astro-cid-3ozwyyxe="true"><nav aria-labelledby="starlight__on-this-page--mobile" data-astro-cid-3ozwyyxe><details id="starlight__mobile-toc" data-astro-cid-3ozwyyxe><summary id="starlight__on-this-page--mobile" class="sl-flex" data-astro-cid-3ozwyyxe><span class="toggle sl-flex" data-astro-cid-3ozwyyxe>On this page<svg class="caret" data-astro-cid-3ozwyyxe="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1rem;" data-astro-cid-hchgl6ch><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></span><span class="display-current" data-astro-cid-3ozwyyxe></span></summary><div class="dropdown" data-astro-cid-3ozwyyxe><ul class="isMobile" style="--depth: 0;" data-astro-cid-obkgllxw><li style="--depth: 0;" data-astro-cid-obkgllxw><a href="#_top" style="--depth: 0;" data-astro-cid-obkgllxw><span style="--depth: 0;" data-astro-cid-obkgllxw>Overview</span></a></li><li style="--depth: 0;" data-astro-cid-obkgllxw><a href="#register" style="--depth: 0;" data-astro-cid-obkgllxw><span style="--depth: 0;" data-astro-cid-obkgllxw>register</span></a></li><li style="--depth: 0;" data-astro-cid-obkgllxw><a href="#claim" style="--depth: 0;" data-astro-cid-obkgllxw><span style="--depth: 0;" data-astro-cid-obkgllxw>claim</span></a></li><li style="--depth: 0;" data-astro-cid-obkgllxw><a href="#whoami" style="--depth: 0;" data-astro-cid-obkgllxw><span style="--depth: 0;" data-astro-cid-obkgllxw>whoami</span></a></li><li style="--depth: 0;" data-astro-cid-obkgllxw><a href="#who" style="--depth: 0;" data-astro-cid-obkgllxw><span style="--depth: 0;" data-astro-cid-obkgllxw>who</span></a></li><li style="--depth: 0;" data-astro-cid-obkgllxw><a href="#prune" style="--depth: 0;" data-astro-cid-obkgllxw><span style="--depth: 0;" data-astro-cid-obkgllxw>prune</span></a><ul class="isMobile" style="--depth: 1;" data-astro-cid-obkgllxw><li style="--depth: 1;" data-astro-cid-obkgllxw><a href="#prune-dry-run" style="--depth: 1;" data-astro-cid-obkgllxw><span style="--depth: 1;" data-astro-cid-obkgllxw>prune –dry-run</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-obkgllxw><a href="#spawn" style="--depth: 0;" data-astro-cid-obkgllxw><span style="--depth: 0;" data-astro-cid-obkgllxw>spawn</span></a><ul class="isMobile" style="--depth: 1;" data-astro-cid-obkgllxw><li style="--depth: 1;" data-astro-cid-obkgllxw><a href="#worktree" style="--depth: 1;" data-astro-cid-obkgllxw><span style="--depth: 1;" data-astro-cid-obkgllxw>Worktree</span></a></li><li style="--depth: 1;" data-astro-cid-obkgllxw><a href="#shared-worktree" style="--depth: 1;" data-astro-cid-obkgllxw><span style="--depth: 1;" data-astro-cid-obkgllxw>Shared worktree</span></a></li><li style="--depth: 1;" data-astro-cid-obkgllxw><a href="#base" style="--depth: 1;" data-astro-cid-obkgllxw><span style="--depth: 1;" data-astro-cid-obkgllxw>Base</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-obkgllxw><a href="#close" style="--depth: 0;" data-astro-cid-obkgllxw><span style="--depth: 0;" data-astro-cid-obkgllxw>close</span></a></li><li style="--depth: 0;" data-astro-cid-obkgllxw><a href="#stop" style="--depth: 0;" data-astro-cid-obkgllxw><span style="--depth: 0;" data-astro-cid-obkgllxw>stop</span></a></li><li style="--depth: 0;" data-astro-cid-obkgllxw><a href="#restart" style="--depth: 0;" data-astro-cid-obkgllxw><span style="--depth: 0;" data-astro-cid-obkgllxw>restart</span></a></li><li style="--depth: 0;" data-astro-cid-obkgllxw><a href="#rebind" style="--depth: 0;" data-astro-cid-obkgllxw><span style="--depth: 0;" data-astro-cid-obkgllxw>rebind</span></a></li><li style="--depth: 0;" data-astro-cid-obkgllxw><a href="#show" style="--depth: 0;" data-astro-cid-obkgllxw><span style="--depth: 0;" data-astro-cid-obkgllxw>show</span></a><ul class="isMobile" style="--depth: 1;" data-astro-cid-obkgllxw><li style="--depth: 1;" data-astro-cid-obkgllxw><a href="#activity" style="--depth: 1;" data-astro-cid-obkgllxw><span style="--depth: 1;" data-astro-cid-obkgllxw>Activity</span></a></li><li style="--depth: 1;" data-astro-cid-obkgllxw><a href="#backend-recovery" style="--depth: 1;" data-astro-cid-obkgllxw><span style="--depth: 1;" data-astro-cid-obkgllxw>Backend recovery</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-obkgllxw><a href="#focus" style="--depth: 0;" data-astro-cid-obkgllxw><span style="--depth: 0;" data-astro-cid-obkgllxw>focus</span></a></li><li style="--depth: 0;" data-astro-cid-obkgllxw><a href="#nudge" style="--depth: 0;" data-astro-cid-obkgllxw><span style="--depth: 0;" data-astro-cid-obkgllxw>nudge</span></a></li><li style="--depth: 0;" data-astro-cid-obkgllxw><a href="#read" style="--depth: 0;" data-astro-cid-obkgllxw><span style="--depth: 0;" data-astro-cid-obkgllxw>read</span></a></li><li style="--depth: 0;" data-astro-cid-obkgllxw><a href="#clear" style="--depth: 0;" data-astro-cid-obkgllxw><span style="--depth: 0;" data-astro-cid-obkgllxw>clear</span></a></li><li style="--depth: 0;" data-astro-cid-obkgllxw><a href="#related" style="--depth: 0;" data-astro-cid-obkgllxw><span style="--depth: 0;" data-astro-cid-obkgllxw>Related</span></a></li></ul></div></details></nav></mobile-starlight-toc><script type="module" src="/cyberlegion/pr-preview/pr-356/_astro/MobileTableOfContents.astro_astro_type_script_index_0_lang.C3fM4Kra.js"></script></div><div class="right-sidebar-panel sl-hidden lg:sl-block" data-astro-cid-jmomfxtd><div class="sl-container" data-astro-cid-jmomfxtd><starlight-toc data-min-h="2" data-max-h="3"><nav aria-labelledby="starlight__on-this-page"><h2 id="starlight__on-this-page">On this page</h2><ul style="--depth: 0;" data-astro-cid-obkgllxw><li style="--depth: 0;" data-astro-cid-obkgllxw><a href="#_top" style="--depth: 0;" data-astro-cid-obkgllxw><span style="--depth: 0;" data-astro-cid-obkgllxw>Overview</span></a></li><li style="--depth: 0;" data-astro-cid-obkgllxw><a href="#register" style="--depth: 0;" data-astro-cid-obkgllxw><span style="--depth: 0;" data-astro-cid-obkgllxw>register</span></a></li><li style="--depth: 0;" data-astro-cid-obkgllxw><a href="#claim" style="--depth: 0;" data-astro-cid-obkgllxw><span style="--depth: 0;" data-astro-cid-obkgllxw>claim</span></a></li><li style="--depth: 0;" data-astro-cid-obkgllxw><a href="#whoami" style="--depth: 0;" data-astro-cid-obkgllxw><span style="--depth: 0;" data-astro-cid-obkgllxw>whoami</span></a></li><li style="--depth: 0;" data-astro-cid-obkgllxw><a href="#who" style="--depth: 0;" data-astro-cid-obkgllxw><span style="--depth: 0;" data-astro-cid-obkgllxw>who</span></a></li><li style="--depth: 0;" data-astro-cid-obkgllxw><a href="#prune" style="--depth: 0;" data-astro-cid-obkgllxw><span style="--depth: 0;" data-astro-cid-obkgllxw>prune</span></a><ul style="--depth: 1;" data-astro-cid-obkgllxw><li style="--depth: 1;" data-astro-cid-obkgllxw><a href="#prune-dry-run" style="--depth: 1;" data-astro-cid-obkgllxw><span style="--depth: 1;" data-astro-cid-obkgllxw>prune –dry-run</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-obkgllxw><a href="#spawn" style="--depth: 0;" data-astro-cid-obkgllxw><span style="--depth: 0;" data-astro-cid-obkgllxw>spawn</span></a><ul style="--depth: 1;" data-astro-cid-obkgllxw><li style="--depth: 1;" data-astro-cid-obkgllxw><a href="#worktree" style="--depth: 1;" data-astro-cid-obkgllxw><span style="--depth: 1;" data-astro-cid-obkgllxw>Worktree</span></a></li><li style="--depth: 1;" data-astro-cid-obkgllxw><a href="#shared-worktree" style="--depth: 1;" data-astro-cid-obkgllxw><span style="--depth: 1;" data-astro-cid-obkgllxw>Shared worktree</span></a></li><li style="--depth: 1;" data-astro-cid-obkgllxw><a href="#base" style="--depth: 1;" data-astro-cid-obkgllxw><span style="--depth: 1;" data-astro-cid-obkgllxw>Base</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-obkgllxw><a href="#close" style="--depth: 0;" data-astro-cid-obkgllxw><span style="--depth: 0;" data-astro-cid-obkgllxw>close</span></a></li><li style="--depth: 0;" data-astro-cid-obkgllxw><a href="#stop" style="--depth: 0;" data-astro-cid-obkgllxw><span style="--depth: 0;" data-astro-cid-obkgllxw>stop</span></a></li><li style="--depth: 0;" data-astro-cid-obkgllxw><a href="#restart" style="--depth: 0;" data-astro-cid-obkgllxw><span style="--depth: 0;" data-astro-cid-obkgllxw>restart</span></a></li><li style="--depth: 0;" data-astro-cid-obkgllxw><a href="#rebind" style="--depth: 0;" data-astro-cid-obkgllxw><span style="--depth: 0;" data-astro-cid-obkgllxw>rebind</span></a></li><li style="--depth: 0;" data-astro-cid-obkgllxw><a href="#show" style="--depth: 0;" data-astro-cid-obkgllxw><span style="--depth: 0;" data-astro-cid-obkgllxw>show</span></a><ul style="--depth: 1;" data-astro-cid-obkgllxw><li style="--depth: 1;" data-astro-cid-obkgllxw><a href="#activity" style="--depth: 1;" data-astro-cid-obkgllxw><span style="--depth: 1;" data-astro-cid-obkgllxw>Activity</span></a></li><li style="--depth: 1;" data-astro-cid-obkgllxw><a href="#backend-recovery" style="--depth: 1;" data-astro-cid-obkgllxw><span style="--depth: 1;" data-astro-cid-obkgllxw>Backend recovery</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-obkgllxw><a href="#focus" style="--depth: 0;" data-astro-cid-obkgllxw><span style="--depth: 0;" data-astro-cid-obkgllxw>focus</span></a></li><li style="--depth: 0;" data-astro-cid-obkgllxw><a href="#nudge" style="--depth: 0;" data-astro-cid-obkgllxw><span style="--depth: 0;" data-astro-cid-obkgllxw>nudge</span></a></li><li style="--depth: 0;" data-astro-cid-obkgllxw><a href="#read" style="--depth: 0;" data-astro-cid-obkgllxw><span style="--depth: 0;" data-astro-cid-obkgllxw>read</span></a></li><li style="--depth: 0;" data-astro-cid-obkgllxw><a href="#clear" style="--depth: 0;" data-astro-cid-obkgllxw><span style="--depth: 0;" data-astro-cid-obkgllxw>clear</span></a></li><li style="--depth: 0;" data-astro-cid-obkgllxw><a href="#related" style="--depth: 0;" data-astro-cid-obkgllxw><span style="--depth: 0;" data-astro-cid-obkgllxw>Related</span></a></li></ul></nav></starlight-toc><script type="module" src="/cyberlegion/pr-preview/pr-356/_astro/TableOfContents.astro_astro_type_script_index_0_lang.BpJaGz7G.js"></script></div></div></div></aside><div class="main-pane" data-astro-cid-fw55o3py><main data-pagefind-body lang="en" dir="ltr" data-astro-cid-evohjfno><div class="content-panel" data-astro-cid-zgku72pf><div class="sl-container" data-astro-cid-zgku72pf><h1 id="_top" data-astro-cid-q5los2rh>CLI: unit</h1></div></div><div class="content-panel" data-astro-cid-zgku72pf><div class="sl-container" data-astro-cid-zgku72pf><div class="sl-markdown-content"><div class="expressive-code"><link rel="stylesheet" href="/cyberlegion/pr-preview/pr-356/_astro/ec.w36nc.css"><script type="module" src="/cyberlegion/pr-preview/pr-356/_astro/ec.0vx5m.js"></script><figure class="frame is-terminal not-content"><figcaption class="header"><span class="title"></span><span class="sr-only">Terminal window</span></figcaption><pre data-language="sh"><code><div class="ec-line"><div class="code"><span style="--0:#82AAFF;--1:#3B61B0">npx</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">cyberlegion</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">unit</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">&lt;register</span><span style="--0:#7FDBCA;--1:#096E72">|</span><span style="--0:#82AAFF;--1:#3B61B0">claim</span><span style="--0:#7FDBCA;--1:#096E72">|</span><span style="--0:#82AAFF;--1:#3B61B0">whoami</span><span style="--0:#7FDBCA;--1:#096E72">|</span><span style="--0:#82AAFF;--1:#3B61B0">who</span><span style="--0:#7FDBCA;--1:#096E72">|</span><span style="--0:#82AAFF;--1:#3B61B0">prune</span><span style="--0:#7FDBCA;--1:#096E72">|</span><span style="--0:#82AAFF;--1:#3B61B0">spawn</span><span style="--0:#7FDBCA;--1:#096E72">|</span><span style="--0:#82AAFF;--1:#3B61B0">close</span><span style="--0:#7FDBCA;--1:#096E72">|</span><span style="--0:#82AAFF;--1:#3B61B0">stop</span><span style="--0:#7FDBCA;--1:#096E72">|</span><span style="--0:#82AAFF;--1:#3B61B0">restart</span><span style="--0:#7FDBCA;--1:#096E72">|</span><span style="--0:#82AAFF;--1:#3B61B0">rebind</span><span style="--0:#7FDBCA;--1:#096E72">|</span><span style="--0:#82AAFF;--1:#3B61B0">show</span><span style="--0:#7FDBCA;--1:#096E72">|</span><span style="--0:#82AAFF;--1:#3B61B0">focus</span><span style="--0:#7FDBCA;--1:#096E72">|</span><span style="--0:#82AAFF;--1:#3B61B0">nudge</span><span style="--0:#7FDBCA;--1:#096E72">|</span><span style="--0:#C5E478;--1:#3B61B0">read</span><span style="--0:#7FDBCA;--1:#096E72">|</span><span style="--0:#82AAFF;--1:#3B61B0">clear&gt;</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">...</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="npx cyberlegion unit <register|claim|whoami|who|prune|spawn|close|stop|restart|rebind|show|focus|nudge|read|clear> ..."><div></div></button></div></figure></div>
+<p><code dir="auto">unit</code> owns the instance registry and session lifecycle, the middle noun of <a href="/cyberlegion/pr-preview/pr-356/concepts/spine/">the
+spine</a>, a running, addressable agent with its own record and mailbox. It never
+decides whether a peer <em>should</em> exist for a given task; that judgment is the caller’s (or the
+<a href="/cyberlegion/pr-preview/pr-356/skills/legate/">Legate</a>’s).</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="register">register</h2><a class="sl-anchor-link" href="#register"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “register”</span></a></div>
+<div class="expressive-code"><figure class="frame is-terminal not-content"><figcaption class="header"><span class="title"></span><span class="sr-only">Terminal window</span></figcaption><pre data-language="sh"><code><div class="ec-line"><div class="code"><span style="--0:#82AAFF;--1:#3B61B0">npx</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">cyberlegion</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">unit</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">register</span><span style="--0:#D6DEEB;--1:#403F53"> [--handle </span><span style="--0:#ECC48D;--1:#3B61B0">&lt;name&gt;]</span><span style="--0:#D6DEEB;--1:#403F53"> [--harness </span><span style="--0:#ECC48D;--1:#3B61B0">&lt;h&gt;]</span><span style="--0:#D6DEEB;--1:#403F53"> [--standing]</span></div></div><div class="ec-line"><div class="code"><span style="--0:#82AAFF;--1:#3B61B0">npx</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">cyberlegion</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">unit</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">register</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#82AAFF;--1:#3B61B0">--standing</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#82AAFF;--1:#3B61B0">--handle</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">&lt;name&gt;</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#82AAFF;--1:#3B61B0">--home</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">&lt;dir&gt;</span><span style="--0:#D6DEEB;--1:#403F53"> (--agent </span><span style="--0:#ECC48D;--1:#3B61B0">&lt;def&gt;</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#7FDBCA;--1:#096E72">|</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#82AAFF;--1:#3B61B0">--harness</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">&lt;h&gt;</span><span style="--0:#D6DEEB;--1:#403F53">)</span></div></div><div class="ec-line"><div class="code"><span style="--0:#82AAFF;--1:#3B61B0">npx</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">cyberlegion</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">unit</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">register</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#82AAFF;--1:#3B61B0">--standing</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#82AAFF;--1:#3B61B0">--handle</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">&lt;name&gt;</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#82AAFF;--1:#3B61B0">--clear-home</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="npx cyberlegion unit register [--handle <name>] [--harness <h>] [--standing]npx cyberlegion unit register --standing --handle <name> --home <dir> (--agent <def> | --harness <h>)npx cyberlegion unit register --standing --handle <name> --clear-home"><div></div></button></div></figure></div>
+<p>Register or refresh this session’s identity. Bare (with <code dir="auto">--standing</code> and no <code dir="auto">--handle</code>) lists
+existing standing agents instead of registering.</p>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">--handle &lt;name&gt;</code></td>
+<td>human handle for this agent</td>
+</tr>
+<tr>
+<td><code dir="auto">--harness &lt;h&gt;</code></td>
+<td><code dir="auto">claude</code> | <code dir="auto">cursor</code> | <code dir="auto">codex</code> (else auto-detected); with <code dir="auto">--home</code>, the harness to launch there</td>
+</tr>
+<tr>
+<td><code dir="auto">--standing</code></td>
+<td>mint a standing, session-independent owner inbox (bare, with no <code dir="auto">--handle</code>: list them)</td>
+</tr>
+<tr>
+<td><code dir="auto">--home &lt;dir&gt;</code></td>
+<td>with <code dir="auto">--standing --handle</code>: the existing folder a presence is spawned in when mail arrives and none is live</td>
+</tr>
+<tr>
+<td><code dir="auto">--agent &lt;def&gt;</code></td>
+<td>with <code dir="auto">--home</code>: launch this agent definition, resolved from the home</td>
+</tr>
+<tr>
+<td><code dir="auto">--clear-home</code></td>
+<td>with <code dir="auto">--standing --handle</code>: drop the owner’s home</td>
+</tr>
+</tbody>
+</table>
+<p>Output: <code dir="auto">id</code>, <code dir="auto">handle</code>, <code dir="auto">harness</code>, <code dir="auto">status</code> (or, for <code dir="auto">--standing</code>, <code dir="auto">id</code>, <code dir="auto">handle</code>, <code dir="auto">kind</code>,
+<code dir="auto">status</code>, <code dir="auto">home</code>, and <code dir="auto">launch</code> when a home is set). Warns to stderr if a live session already claims
+the requested handle, but still registers.</p>
+<p>A <strong>home</strong> lets mail reach a standing owner when nobody is standing in for it. When mail is
+delivered and the owner has no live presence, <code dir="auto">mail send</code> spawns a session in the home in its own
+workspace, binds it as the presence, accepts the folder’s trust prompt, and wakes it to read the
+owner’s inbox. A home needs exactly one of <code dir="auto">--agent</code> or <code dir="auto">--harness</code>, must already exist, and may not
+be the primary checkout of its repository; each of these is checked when you register, and nothing
+is written on a refusal. Re-registering without <code dir="auto">--home</code> or <code dir="auto">--clear-home</code> keeps the home and the
+bound presence.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="claim">claim</h2><a class="sl-anchor-link" href="#claim"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “claim”</span></a></div>
+<div class="expressive-code"><figure class="frame is-terminal not-content"><figcaption class="header"><span class="title"></span><span class="sr-only">Terminal window</span></figcaption><pre data-language="sh"><code><div class="ec-line"><div class="code"><span style="--0:#82AAFF;--1:#3B61B0">npx</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">cyberlegion</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">unit</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">claim</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">&lt;handle&gt;</span><span style="--0:#D6DEEB;--1:#403F53"> [--clear] [--show]</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="npx cyberlegion unit claim <handle> [--clear] [--show]"><div></div></button></div></figure></div>
+<p>Bind the caller’s unit as a standing owner’s presence.</p>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">--clear</code></td>
+<td>unbind the presence (a no-op when nothing is bound)</td>
+</tr>
+<tr>
+<td><code dir="auto">--show</code></td>
+<td>print the bound presence instead of claiming</td>
+</tr>
+</tbody>
+</table>
+<div class="sl-heading-wrapper level-h2"><h2 id="whoami">whoami</h2><a class="sl-anchor-link" href="#whoami"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “whoami”</span></a></div>
+<div class="expressive-code"><figure class="frame is-terminal not-content"><figcaption class="header"><span class="title"></span><span class="sr-only">Terminal window</span></figcaption><pre data-language="sh"><code><div class="ec-line"><div class="code"><span style="--0:#82AAFF;--1:#3B61B0">npx</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">cyberlegion</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">unit</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">whoami</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="npx cyberlegion unit whoami"><div></div></button></div></figure></div>
+<p>Print this session’s own identity (<code dir="auto">id</code>, <code dir="auto">handle</code>, <code dir="auto">harness</code>, <code dir="auto">status</code>). Fails if the session has
+no identity yet.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="who">who</h2><a class="sl-anchor-link" href="#who"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “who”</span></a></div>
+<div class="expressive-code"><figure class="frame is-terminal not-content"><figcaption class="header"><span class="title"></span><span class="sr-only">Terminal window</span></figcaption><pre data-language="sh"><code><div class="ec-line"><div class="code"><span style="--0:#82AAFF;--1:#3B61B0">npx</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">cyberlegion</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">unit</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">who</span><span style="--0:#D6DEEB;--1:#403F53"> [--all] [--reconcile] [--same-server]</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="npx cyberlegion unit who [--all] [--reconcile] [--same-server]"><div></div></button></div></figure></div>
+<p>List the addressable units. Also available as the top-level alias <code dir="auto">cyberlegion who</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">--all</code></td>
+<td>include exited units</td>
+</tr>
+<tr>
+<td><code dir="auto">--reconcile</code></td>
+<td>live-probe the current mux: cull dead-pane records and adopt unbound harness-bearing panes before listing</td>
+</tr>
+<tr>
+<td><code dir="auto">--same-server</code></td>
+<td>only units whose pane is on the caller’s multiplexer server: the same herdr session, or the same tmux server</td>
+</tr>
+</tbody>
+</table>
+<p>Output: a <code dir="auto">units</code> table (<code dir="auto">id</code>, <code dir="auto">handle</code>, <code dir="auto">harness</code>, <code dir="auto">status</code>, <code dir="auto">activity</code>, <code dir="auto">pane</code>, <code dir="auto">shared</code>).
+<code dir="auto">activity</code> is what the unit’s session is doing now (see <a href="#activity">Activity</a>). <code dir="auto">shared</code> is the
+root of the unit’s <a href="#shared-worktree">shared worktree</a>, or <code dir="auto">-</code> when it has none. <code dir="auto">--format json</code>
+lists the full records, each with its <code dir="auto">activity</code>. Suggests <code dir="auto">unit register</code> as a next step when the list is empty.</p>
+<p>A unit’s pane record names the multiplexer server its pane lives on (<code dir="auto">server</code>) and that server’s
+session name (<code dir="auto">session</code>). For herdr the server is the session’s socket (<code dir="auto">$HERDR_SOCKET_PATH</code>) and the
+session is the herdr session’s name. For tmux the server is the tmux socket (from <code dir="auto">$TMUX</code>) and the
+session is the tmux session that holds the pane. A pane id is unique only within one server: every
+herdr session has a <code dir="auto">w1:p1</code>. <code dir="auto">--same-server</code> leaves out a unit whose record names another server,
+the other multiplexer, or no server at all, so a sweep never acts on a unit it cannot place. It fails
+outside a tmux or herdr pane. A record written before <code dir="auto">server</code> existed gets it on its unit’s next
+command.</p>
+<p>Where a unit’s SessionStart hook cannot run, nothing records its harness conversation id. When the
+caller is in a herdr pane, <code dir="auto">who</code> fills it in for every live herdr unit that has none, from the agent
+session herdr lists for the unit’s terminal: the id herdr resumes the pane with. It reads
+<code dir="auto">herdr pane list</code> once, matches a unit by its terminal id only, and keeps any conversation a unit
+already carries. A unit with no <code dir="auto">conversation</code> in <code dir="auto">--format json</code> has none known, not none at all.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="prune">prune</h2><a class="sl-anchor-link" href="#prune"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “prune”</span></a></div>
+<div class="expressive-code"><figure class="frame is-terminal not-content"><figcaption class="header"><span class="title"></span><span class="sr-only">Terminal window</span></figcaption><pre data-language="sh"><code><div class="ec-line"><div class="code"><span style="--0:#82AAFF;--1:#3B61B0">npx</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">cyberlegion</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">unit</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">prune</span><span style="--0:#D6DEEB;--1:#403F53"> [--dry-run]</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="npx cyberlegion unit prune [--dry-run]"><div></div></button></div></figure></div>
+<p>Mark dead units exited, then delete every exited unit that leaves no work on disk: its record, brief,
+mailbox, and the pane pointer that still names it. Nothing revives an exited unit (the multiplexer
+resumes the agents it restores, and <code dir="auto">restart</code> refuses an exited unit), so these records are read by
+nobody. An exited unit whose worktree is still on disk is kept for <a href="#close"><code dir="auto">close</code></a> to remove. An
+exited unit that only <a href="#shared-worktree">shares a worktree</a> is kept while it is the last record
+pointing at that worktree, the worktree is still on disk, and its work has not landed (the checkout is
+dirty, or its branch has not landed on the default branch), so the work is never left with nothing
+pointing at it. A <code dir="auto">stopped</code> unit is never marked or deleted. A unit whose session reads <code dir="auto">working</code>
+or <code dir="auto">blocked</code> (see <a href="#activity">Activity</a>) is never marked exited, and its lease is never released,
+however its pane looks.</p>
+<p>Prune also releases worktree leases that have outlived their unit:</p>
+<ul>
+<li>an exited unit’s lease on its own worktree, once that work has landed and the checkout is clean; the
+unit is deleted with it;</li>
+<li>a <code dir="auto">cyberlegion:&lt;id&gt;</code> lease whose <code dir="auto">&lt;id&gt;</code> has no unit record at all, in the repository you run prune in
+or any repository a unit record names.</li>
+</ul>
+<p>A lease with no record is released only when its worktree is clean, its work has landed, HEAD has no
+commit that is neither on a remote nor on the default branch, no unit points at it, the lease is at
+least 15 minutes old, and no live session works inside. Otherwise it is reported as <code dir="auto">kept</code> with the
+reason. Only the lease is released: the checkout and branch stay. Another tool’s lease and a plain
+<code dir="auto">git worktree lock</code> are never touched. With <code dir="auto">--space</code>, holders recorded in the global hub count as
+recorded; holders in any other hub cannot be seen.</p>
+<p>Output: a <code dir="auto">pruned</code> table (<code dir="auto">id</code>, <code dir="auto">handle</code>, <code dir="auto">pruned</code>, <code dir="auto">lease</code>, <code dir="auto">worktree</code>, <code dir="auto">reason</code>) and a
+<code dir="auto">&lt;N&gt; pruned (&lt;M&gt; deleted)</code> line, which counts unrecorded leases separately. <code dir="auto">pruned</code> is <code dir="auto">exited</code> for a
+unit marked and kept, <code dir="auto">deleted</code> for one removed, and <code dir="auto">-</code> for a lease with no unit. <code dir="auto">lease</code> is
+<code dir="auto">released</code>, <code dir="auto">lost</code>, <code dir="auto">kept</code>, or <code dir="auto">-</code>.</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="prune-dry-run">prune –dry-run</h3><a class="sl-anchor-link" href="#prune-dry-run"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “prune –dry-run”</span></a></div>
+<p><code dir="auto">--dry-run</code> changes nothing. It reports every unit and worktree that holds resources but no longer
+does work, what would clean each up, and why anything is kept. It writes no record and touches no
+worktree, so a sweep or a person can look before anything is removed.</p>
+<table>
+<thead>
+<tr>
+<th><code dir="auto">kind</code></th>
+<th>What it is</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">session-gone</code></td>
+<td>an active unit whose session prune would judge gone</td>
+</tr>
+<tr>
+<td><code dir="auto">exited</code></td>
+<td>a unit already marked exited, judged as prune would judge it</td>
+</tr>
+<tr>
+<td><code dir="auto">landed-idle</code></td>
+<td>a live unit whose own worktree’s work has landed: its branch merged, or every pull request for it closed (one <code dir="auto">gh pr list</code> per repository)</td>
+</tr>
+<tr>
+<td><code dir="auto">orphan-worktree</code></td>
+<td>a linked worktree under <code dir="auto">&lt;repo&gt;.worktrees/</code> that no unit record names, in any repository a unit’s worktree is in</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th><code dir="auto">action</code></th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">prune</code></td>
+<td><code dir="auto">unit prune</code> does it now</td>
+</tr>
+<tr>
+<td><code dir="auto">close</code></td>
+<td><a href="#close"><code dir="auto">unit close</code></a> would; prune never ends a live session or removes a worktree</td>
+</tr>
+<tr>
+<td><code dir="auto">remove</code></td>
+<td>nothing needs the worktree; no cyberlegion command removes a worktree no unit holds</td>
+</tr>
+<tr>
+<td><code dir="auto">keep</code></td>
+<td>it must stay; <code dir="auto">reason</code> says why</td>
+</tr>
+</tbody>
+</table>
+<p>Nothing that may still be working is offered for cleanup. A unit whose activity is <code dir="auto">working</code> or
+<code dir="auto">blocked</code> is <code dir="auto">keep</code>, and so is a live unit of <code dir="auto">unknown</code> activity. So is a worktree with uncommitted
+changes, commits that no remote has, a live agent session inside, or work that has not landed. A
+fact that cannot be read keeps what depends on it.</p>
+<p>Output: a <code dir="auto">stale</code> table (<code dir="auto">kind</code>, <code dir="auto">handle</code>, <code dir="auto">worktree</code>, <code dir="auto">activity</code>, <code dir="auto">action</code>, <code dir="auto">reason</code>) and a
+<code dir="auto">&lt;N&gt; stale (&lt;p&gt; prune, &lt;c&gt; close, &lt;r&gt; remove, &lt;k&gt; keep)</code> line. <code dir="auto">--format json</code> adds <code dir="auto">id</code> and
+<code dir="auto">branch</code>. Library callers get the same report as <code dir="auto">findStale</code>.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="spawn">spawn</h2><a class="sl-anchor-link" href="#spawn"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “spawn”</span></a></div>
+<div class="expressive-code"><figure class="frame is-terminal not-content"><figcaption class="header"><span class="title"></span><span class="sr-only">Terminal window</span></figcaption><pre data-language="sh"><code><div class="ec-line"><div class="code"><span style="--0:#82AAFF;--1:#3B61B0">npx</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">cyberlegion</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">unit</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">spawn</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#82AAFF;--1:#3B61B0">--harness</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">&lt;h&gt;</span><span style="--0:#D6DEEB;--1:#403F53"> [--agent </span><span style="--0:#ECC48D;--1:#3B61B0">&lt;name&gt;</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#7FDBCA;--1:#096E72">|</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#82AAFF;--1:#3B61B0">--agent-file</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">&lt;path&gt;]</span><span style="--0:#D6DEEB;--1:#403F53"> [--model </span><span style="--0:#ECC48D;--1:#3B61B0">&lt;name&gt;]</span><span style="--0:#D6DEEB;--1:#403F53"> [--effort </span><span style="--0:#ECC48D;--1:#3B61B0">&lt;level&gt;]</span><span style="--0:#D6DEEB;--1:#403F53"> [--task </span><span style="--0:#ECC48D;--1:#3B61B0">&lt;text&gt;</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#7FDBCA;--1:#096E72">|</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#82AAFF;--1:#3B61B0">--brief-file</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">&lt;path&gt;]</span><span style="--0:#D6DEEB;--1:#403F53"> [--handle </span><span style="--0:#ECC48D;--1:#3B61B0">&lt;name&gt;]</span><span style="--0:#D6DEEB;--1:#403F53"> [--branch </span><span style="--0:#ECC48D;--1:#3B61B0">&lt;name&gt;]</span><span style="--0:#D6DEEB;--1:#403F53"> [--worktree-path </span><span style="--0:#ECC48D;--1:#3B61B0">&lt;path&gt;]</span><span style="--0:#D6DEEB;--1:#403F53"> [-C, </span><span style="--0:#82AAFF;--1:#3B61B0">--repo</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">&lt;path&gt;]</span><span style="--0:#D6DEEB;--1:#403F53"> [--base </span><span style="--0:#ECC48D;--1:#3B61B0">&lt;ref&gt;]</span><span style="--0:#D6DEEB;--1:#403F53"> [--cwd </span><span style="--0:#ECC48D;--1:#3B61B0">&lt;path&gt;]</span><span style="--0:#D6DEEB;--1:#403F53"> [--at </span><span style="--0:#ECC48D;--1:#3B61B0">pane:right</span><span style="--0:#7FDBCA;--1:#096E72">|</span><span style="--0:#82AAFF;--1:#3B61B0">pane:down</span><span style="--0:#7FDBCA;--1:#096E72">|</span><span style="--0:#82AAFF;--1:#3B61B0">tab</span><span style="--0:#7FDBCA;--1:#096E72">|</span><span style="--0:#82AAFF;--1:#3B61B0">workspace]</span><span style="--0:#D6DEEB;--1:#403F53"> [--no-wake]</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="npx cyberlegion unit spawn --harness <h> [--agent <name> | --agent-file <path>] [--model <name>] [--effort <level>] [--task <text> | --brief-file <path>] [--handle <name>] [--branch <name>] [--worktree-path <path>] [-C, --repo <path>] [--base <ref>] [--cwd <path>] [--at pane:right|pane:down|tab|workspace] [--no-wake]"><div></div></button></div></figure></div>
+<p>Launch a new peer session in its own git worktree (tmux or herdr), or into an existing directory
+with <code dir="auto">--cwd</code>. Also available as the top-level alias <code dir="auto">cyberlegion spawn</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">--harness &lt;h&gt;</code></td>
+<td><code dir="auto">claude</code> | <code dir="auto">cursor</code> | <code dir="auto">codex</code> (required unless <code dir="auto">--agent</code>/<code dir="auto">--agent-file</code> resolves one)</td>
+</tr>
+<tr>
+<td><code dir="auto">--agent &lt;name&gt;</code></td>
+<td>resolve an agent def (<code dir="auto">.agents/agents/&lt;name&gt;.md</code>) for harness/model/effort/instructions</td>
+</tr>
+<tr>
+<td><code dir="auto">--agent-file &lt;path&gt;</code></td>
+<td>read an exact agent def file instead of resolving by name</td>
+</tr>
+<tr>
+<td><code dir="auto">--model &lt;name&gt;</code></td>
+<td>model for this launch only (flag &gt; agent def &gt; harness default)</td>
+</tr>
+<tr>
+<td><code dir="auto">--effort &lt;level&gt;</code></td>
+<td>effort for this launch only (flag &gt; agent def &gt; harness default)</td>
+</tr>
+<tr>
+<td><code dir="auto">--task &lt;text&gt;</code></td>
+<td>brief text, or <code dir="auto">-</code> for stdin</td>
+</tr>
+<tr>
+<td><code dir="auto">--brief-file &lt;path&gt;</code></td>
+<td>read the brief from a file</td>
+</tr>
+<tr>
+<td><code dir="auto">--handle &lt;name&gt;</code></td>
+<td>handle for the new peer</td>
+</tr>
+<tr>
+<td><code dir="auto">--branch &lt;name&gt;</code></td>
+<td>branch for the new worktree (default <code dir="auto">cyberlegion/unit-&lt;id&gt;</code>)</td>
+</tr>
+<tr>
+<td><code dir="auto">--worktree-path &lt;path&gt;</code></td>
+<td>check out the new worktree at <code dir="auto">&lt;path&gt;</code> instead of leasing one; see <a href="#worktree">Worktree</a></td>
+</tr>
+<tr>
+<td><code dir="auto">-C, --repo &lt;path&gt;</code></td>
+<td>create the worktree from the git repository containing <code dir="auto">&lt;path&gt;</code>, not the current directory’s — spawn for another repository without <code dir="auto">cd</code>; the leased worktree sits beside that repository’s primary checkout</td>
+</tr>
+<tr>
+<td><code dir="auto">--base &lt;ref&gt;</code></td>
+<td>start the new worktree’s branch from <code dir="auto">&lt;ref&gt;</code> (default: fetch <code dir="auto">origin</code> and use its default branch, else local <code dir="auto">HEAD</code>); see <a href="#base">Base</a></td>
+</tr>
+<tr>
+<td><code dir="auto">--cwd &lt;path&gt;</code></td>
+<td>spawn the session in an existing directory; create no worktree (mutually exclusive with <code dir="auto">--branch</code>/<code dir="auto">--worktree-path</code>/<code dir="auto">--repo</code>/<code dir="auto">--base</code>)</td>
+</tr>
+<tr>
+<td><code dir="auto">--at &lt;placement&gt;</code></td>
+<td>where to open the new session: <code dir="auto">pane:right</code> | <code dir="auto">pane:down</code> | <code dir="auto">tab</code> | <code dir="auto">workspace</code> (default: new-worktree → <code dir="auto">workspace</code>, <code dir="auto">--cwd</code> → <code dir="auto">tab</code>); see <a href="/cyberlegion/pr-preview/pr-356/concepts/architecture/#placement-is-a-concept-not-a-backend-command">Placement</a></td>
+</tr>
+<tr>
+<td><code dir="auto">--no-wake</code></td>
+<td>suppress the first-turn doorbell (spawn idle; the caller drives the first turn itself)</td>
+</tr>
+</tbody>
+</table>
+<p><code dir="auto">--model</code> and <code dir="auto">--effort</code> override one launch. The precedence is <strong>flag &gt; agent def &gt; harness
+default</strong>: a flag beats the def’s own <code dir="auto">model</code>/<code dir="auto">effort</code> tag, and the def’s tag beats the harness’s own
+default. A flag never writes back to the def. The flags also work without a def, on a bare
+<code dir="auto">--harness</code>. Each harness spells effort differently, and spawn maps it for you:</p>
+<table>
+<thead>
+<tr>
+<th>Harness</th>
+<th>Effort reaches the session as</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">claude</code></td>
+<td><code dir="auto">--effort &lt;level&gt;</code></td>
+</tr>
+<tr>
+<td><code dir="auto">codex</code></td>
+<td><code dir="auto">-c model_reasoning_effort="&lt;level&gt;"</code></td>
+</tr>
+<tr>
+<td><code dir="auto">cursor</code></td>
+<td>the flat model id <code dir="auto">cursor-agent models</code> lists for that level, <code dir="auto">--model '&lt;model&gt;-&lt;level&gt;'</code></td>
+</tr>
+</tbody>
+</table>
+<p>Cursor has no effort flag. <code dir="auto">cursor-agent models</code> lists effort as part of flat model ids, such as
+<code dir="auto">claude-opus-5-high</code>, and <code dir="auto">cursor-agent</code> refuses the <code dir="auto">&lt;model&gt;[effort=&lt;level&gt;]</code> form its <code dir="auto">--help</code>
+documents. So for a cursor spawn with a model and an effort, spawn runs <code dir="auto">cursor-agent models</code> and
+launches <code dir="auto">&lt;model&gt;-&lt;level&gt;</code> when that id is listed. A <code dir="auto">--model</code> that already names the level, such as
+<code dir="auto">claude-opus-5-high</code> with <code dir="auto">--effort high</code>, launches as it is. When no such id is listed, or the
+listing fails, spawn launches the model without the effort.</p>
+<p><code dir="auto">cursor-agent</code> also refuses an effort on its default model (<code dir="auto">auto[effort=high]</code> is not a model it
+accepts). A cursor spawn with an effort but no model, from either the flag or the def, therefore
+launches at cursor’s default without the effort.</p>
+<p>In both cases spawn warns on stderr and reports the effort as <code dir="auto">&lt;level&gt; (not applied)</code>. Pass a
+<code dir="auto">--model</code> that <code dir="auto">cursor-agent models</code> lists with the level to apply it.</p>
+<p>An agent def’s body (its instructions) also reaches each harness in a different way:</p>
+<table>
+<thead>
+<tr>
+<th>Harness</th>
+<th>Instructions reach the session as</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">claude</code></td>
+<td><code dir="auto">--append-system-prompt '&lt;body&gt;'</code></td>
+</tr>
+<tr>
+<td><code dir="auto">codex</code></td>
+<td><code dir="auto">-c developer_instructions="&lt;body&gt;"</code>, added to codex’s own instructions</td>
+</tr>
+<tr>
+<td><code dir="auto">cursor</code></td>
+<td>the brief: <code dir="auto">cursor-agent</code> has no flag or config setting for them</td>
+</tr>
+</tbody>
+</table>
+<p>On cursor, spawn writes the instructions in front of the task in the peer’s brief file, under an
+<code dir="auto">## Agent instructions</code> heading, followed by the task under a <code dir="auto">## Brief</code> heading. The peer
+therefore gets them as its first user turn, not as a system prompt. With <code dir="auto">--no-wake</code>, a cursor peer
+sees its instructions only once something makes it read the brief.</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="worktree">Worktree</h3><a class="sl-anchor-link" href="#worktree"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Worktree”</span></a></div>
+<p>With no <code dir="auto">--worktree-path</code>, spawn leases its worktree from the worktree library
+(<a href="https://github.com/cyber-uni/cyber-agentkit"><code dir="auto">cyber-agentkit/worktrees</code></a>) instead of making a
+fresh checkout per unit. When a closed unit released a worktree that is idle, clean, and whose branch
+has landed, spawn recycles it onto the new unit’s branch. Otherwise it creates the next slot beside
+the primary checkout, <code dir="auto">&lt;parent&gt;/&lt;repo&gt;.worktrees/&lt;repo&gt;-&lt;n&gt;</code>. The library picks the name, so the
+directory no longer carries the unit’s id: find a unit’s worktree in its record or in the <code dir="auto">worktree</code>
+field of the spawn output.</p>
+<p>The lease is git’s own lock on the worktree. Its reason names the holder <code dir="auto">cyberlegion:&lt;id&gt;</code>, so
+<code dir="auto">git worktree list</code> shows which unit holds it, and git refuses to remove a leased worktree. A
+worktree a live unit holds is never handed to another spawn. The spawn output’s <code dir="auto">reused</code> field says
+whether the worktree was recycled.</p>
+<p><code dir="auto">--worktree-path &lt;path&gt;</code> names a path outside the library’s naming, so that spawn bypasses the
+library. It creates the worktree at <code dir="auto">&lt;path&gt;</code>, holds no lease, and <code dir="auto">close</code> removes it.</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="shared-worktree">Shared worktree</h3><a class="sl-anchor-link" href="#shared-worktree"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Shared worktree”</span></a></div>
+<p>A <code dir="auto">--cwd</code> spawn creates no worktree, so the unit owns none. When the directory sits inside a git
+checkout, such as another unit’s worktree, the record keeps that checkout as <code dir="auto">sharedWorktree</code>:
+its <code dir="auto">root</code>, <code dir="auto">branch</code>, <code dir="auto">primaryRoot</code>, and <code dir="auto">owner</code>, the id of the unit whose record owns that root,
+if any. <code dir="auto">unit register</code> does the same for a session in a worktree another unit’s record owns. The
+field is a read-only reference, kept apart from the owned <code dir="auto">worktree</code>: a sweep can judge the unit by
+the work there, and <code dir="auto">close</code> never acts on it. Records written before the field existed lack it.</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="base">Base</h3><a class="sl-anchor-link" href="#base"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Base”</span></a></div>
+<p>A new worktree’s branch starts from the upstream, not from the caller’s checkout. The caller’s local
+<code dir="auto">HEAD</code> is often behind <code dir="auto">origin</code>, and a unit cut from it would have to rebase before doing anything.
+So with no <code dir="auto">--base</code>, spawn runs <code dir="auto">git fetch origin</code> in the primary checkout and cuts the branch from
+<code dir="auto">origin/HEAD</code>, the remote’s default branch (usually <code dir="auto">origin/main</code>).</p>
+<p>When that cannot work, spawn still succeeds: it cuts from local <code dir="auto">HEAD</code> and says why on stderr
+(<code dir="auto">base: fell back to local HEAD — &lt;reason&gt;</code>). The reasons are no <code dir="auto">origin</code> remote, a failed fetch (for
+example, offline), or no <code dir="auto">origin/HEAD</code> recorded. Run <code dir="auto">git remote set-head origin --auto</code> once to
+record the last one.</p>
+<p><code dir="auto">--base &lt;ref&gt;</code> names the start point instead, and nothing is fetched: stack on an in-flight branch
+(<code dir="auto">--base origin/feat-x</code>), or keep the old behavior (<code dir="auto">--base HEAD</code>). A <code dir="auto">--cwd</code> spawn creates no
+worktree, so it has no base.</p>
+<p>Spawn also delivers the first turn: it writes the brief and wakes the new peer’s pane in the same
+act, unless <code dir="auto">--no-wake</code> is passed. Output: <code dir="auto">spawned</code> (id), <code dir="auto">handle</code>, <code dir="auto">harness</code>, <code dir="auto">model</code>, <code dir="auto">effort</code>,
+<code dir="auto">worktree</code>, <code dir="auto">reused</code>, <code dir="auto">base</code>, <code dir="auto">pane</code>, <code dir="auto">rung</code>, <code dir="auto">trust</code>. The <code dir="auto">model</code> and <code dir="auto">effort</code> fields report what the session launched with,
+from whichever source won, and read <code dir="auto">(harness default)</code> when no source set one. Suggests
+<code dir="auto">unit read &lt;id&gt;</code> as a next step.</p>
+<p>Before the first turn, spawn answers the harness’s folder-trust prompt. A harness opened in a folder
+it does not trust waits at that prompt, and its hooks do not run, so the peer would never read its
+brief. Spawn reads the new pane until the harness shows the prompt or settles without one. This
+happens with <code dir="auto">--no-wake</code> too.</p>
+<ul>
+<li>A spawn that <strong>creates a worktree</strong> accepts the prompt, because the folder is a checkout of the
+caller’s own repository. Claude Code and Codex save that trust against the main repository’s
+root, so each repository prompts at most once.</li>
+<li>A <strong><code dir="auto">--cwd</code></strong> spawn, such as one into a new repository, sends no trust key. A person must answer
+the prompt in the peer’s pane.</li>
+</ul>
+<p>When the prompt is left showing, either because it was left for a person or because it did not
+clear after the accept keys, spawn rings nothing. It names the folder, the harness, and the pane on
+stderr, prints the <code dir="auto">unit nudge</code> command that delivers the first turn afterwards, and exits non-zero.
+The peer is still registered. The <code dir="auto">trust</code> field reads <code dir="auto">none</code> (no prompt), <code dir="auto">accepted</code>,
+<code dir="auto">needs-human</code>, <code dir="auto">stuck</code>, <code dir="auto">unrecognized</code>, <code dir="auto">exited</code>, or <code dir="auto">unsettled</code> (the screen never settled, so
+spawn rang as usual).</p>
+<p>Spawn also types nothing into a pane that is not an agent. It checks while it watches for the
+prompt, and again before it types the first turn.</p>
+<ul>
+<li><code dir="auto">unrecognized</code>: the pane shows a dialog spawn does not know, such as a reworded trust question. A
+person must answer it, then run the printed <code dir="auto">unit nudge</code> command.</li>
+<li><code dir="auto">exited</code>: the harness handed the pane back to the shell. The launch line ends with an <code dir="auto">echo</code> that
+marks this. Read the pane for why, run the printed <code dir="auto">unit close</code> command, and spawn again.
+<code dir="auto">service start</code> does not record such a unit as the service’s owner.</li>
+</ul>
+<p>Both ring nothing and exit non-zero.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="close">close</h2><a class="sl-anchor-link" href="#close"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “close”</span></a></div>
+<div class="expressive-code"><figure class="frame is-terminal not-content"><figcaption class="header"><span class="title"></span><span class="sr-only">Terminal window</span></figcaption><pre data-language="sh"><code><div class="ec-line"><div class="code"><span style="--0:#82AAFF;--1:#3B61B0">npx</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">cyberlegion</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">unit</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">close</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">&lt;id&gt;</span><span style="--0:#D6DEEB;--1:#403F53"> [--force] [--keep-worktree]</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="npx cyberlegion unit close <id> [--force] [--keep-worktree]"><div></div></button></div></figure></div>
+<p>Give back a unit’s worktree, tear down its session, and reap its state, the inverse of <code dir="auto">spawn</code>.
+<code dir="auto">&lt;id&gt;</code> may be a unit id, handle, or worktree branch/CR ref. The reap deletes the unit’s record, pane
+pointer, brief, and mailbox. <code dir="auto">close</code> is the only destructive way to end a unit: to end just its
+session and keep the work, use <a href="#stop"><code dir="auto">stop</code></a>.</p>
+<p>A unit whose worktree spawn leased (see <a href="#worktree">Worktree</a>) has its lease released, and the
+worktree stays on disk for the next spawn to recycle. Release removes nothing, so it needs no
+<code dir="auto">--force</code> and does not refuse uncommitted changes: the next spawn skips a dirty worktree, so the
+work stays where it is. If someone took the lease away first (for example, with
+<code dir="auto">git worktree unlock</code>), <code dir="auto">close</code> reports the lease as <code dir="auto">lost</code> and still reaps the unit.</p>
+<p>A unit that holds no lease, spawned with <code dir="auto">--worktree-path</code> or by an older cyberlegion, has its
+worktree removed. The options below apply to that removal.</p>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">--force</code></td>
+<td>discard uncommitted changes in a worktree <code dir="auto">close</code> removes (refused for a unit on the primary checkout)</td>
+</tr>
+<tr>
+<td><code dir="auto">--keep-worktree</code></td>
+<td>leave the worktree on disk and reap everything else — record, mailbox, pane, brief</td>
+</tr>
+</tbody>
+</table>
+<p>Output: <code dir="auto">closed</code> (id), <code dir="auto">worktree</code>, <code dir="auto">retained</code>, <code dir="auto">lease</code> (<code dir="auto">released</code>, <code dir="auto">lost</code>, or <code dir="auto">-</code> when the unit
+held none), <code dir="auto">pane</code>.</p>
+<p><code dir="auto">close</code> never acts on a unit’s <a href="#shared-worktree">shared worktree</a>. It does not remove, prune, or
+check that checkout, and it does not release the lease the owning unit holds on it, even with
+<code dir="auto">--force</code>.</p>
+<p><code dir="auto">--keep-worktree</code> is for <strong>worktree pools</strong>: after a unit’s work merges, keep its checkout, detach
+it back to <code dir="auto">main</code>, and spawn the next unit into it with <code dir="auto">--cwd</code> — much cheaper than a fresh checkout
+per unit. The retained path is reported as <code dir="auto">retained</code> (and <code dir="auto">retainedWorktree</code> under <code dir="auto">--format json</code>),
+and only when a worktree was actually there to keep, so an empty value always means “nothing reusable
+here”.</p>
+<p>Because nothing is deleted, <code dir="auto">--keep-worktree</code> skips the dirty-worktree refusal: that check exists
+only to protect uncommitted work from <code dir="auto">git worktree remove</code>.</p>
+<p>A unit whose worktree is its repository’s <strong>primary checkout</strong> (a seat registered on a project’s
+main checkout, or an exited record left pointing at one) is closed without touching the checkout:
+<code dir="auto">close</code> ends its session and deletes its record, pane pointer, brief, and mailbox, but never
+removes, resets, or cleans the checkout. Nothing on disk is deleted, so it needs no <code dir="auto">--force</code> and
+does not refuse uncommitted changes. <code dir="auto">--force</code> is refused for such a unit, because it asks to
+discard changes in the checkout. <code dir="auto">retained</code> stays empty: the primary checkout is not a pool path.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="stop">stop</h2><a class="sl-anchor-link" href="#stop"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “stop”</span></a></div>
+<div class="expressive-code"><figure class="frame is-terminal not-content"><figcaption class="header"><span class="title"></span><span class="sr-only">Terminal window</span></figcaption><pre data-language="sh"><code><div class="ec-line"><div class="code"><span style="--0:#82AAFF;--1:#3B61B0">npx</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">cyberlegion</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">unit</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">stop</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">&lt;ref&gt;</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="npx cyberlegion unit stop <ref>"><div></div></button></div></figure></div>
+<p>End a unit’s session and keep the unit. <code dir="auto">stop</code> tears down the pane and then checks that the
+backend no longer lists it. After that it marks the record <code dir="auto">stopped</code>: the record has no pane, but
+its id, handle, inbox, brief, worktree, and last-seen time stay as they were. A stopped unit is
+never pruned, and it is still addressable by handle, so mail sent to it while it has no session
+lands in its inbox.</p>
+<p>Output: <code dir="auto">stopped</code> (id), <code dir="auto">pane</code>, <code dir="auto">verified</code>, <code dir="auto">already</code>. <code dir="auto">verified: false</code> means the backend gave no
+pane list to check against: the stop is recorded but not confirmed. If the backend still lists the
+pane after the teardown, <code dir="auto">stop</code> fails and leaves the record unchanged. It refuses a standing or
+service record (it has no runtime) and the caller’s own session.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="restart">restart</h2><a class="sl-anchor-link" href="#restart"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “restart”</span></a></div>
+<div class="expressive-code"><figure class="frame is-terminal not-content"><figcaption class="header"><span class="title"></span><span class="sr-only">Terminal window</span></figcaption><pre data-language="sh"><code><div class="ec-line"><div class="code"><span style="--0:#82AAFF;--1:#3B61B0">npx</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">cyberlegion</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">unit</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">restart</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">&lt;ref&gt;</span><span style="--0:#D6DEEB;--1:#403F53"> [--no-wake] [--fresh]</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="npx cyberlegion unit restart <ref> [--no-wake] [--fresh]"><div></div></button></div></figure></div>
+<p>Give a unit a new session and keep the unit. <code dir="auto">restart</code> first stops a session that is still
+running, using the same verified stop. It then opens a new session at the unit’s cwd with the
+launch command the unit was spawned with (the harness default for older records). It binds the
+record to the new pane and rings the session. A unit with a worktree opens in its own workspace.
+A <code dir="auto">--cwd</code> unit opens in a tab.</p>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">--no-wake</code></td>
+<td>do not ring the new session; the caller briefs it by mail</td>
+</tr>
+<tr>
+<td><code dir="auto">--fresh</code></td>
+<td>start an empty session and rebrief it, even when the conversation could be resumed</td>
+</tr>
+</tbody>
+</table>
+<p>Output: <code dir="auto">restarted</code> (id), <code dir="auto">previous</code> (pane), <code dir="auto">pane</code>, <code dir="auto">resumed</code>, <code dir="auto">rung</code>.</p>
+<p>A claude or codex unit resumes its last conversation. The harness’s SessionStart hook (the plugin’s,
+or the one <code dir="auto">init</code> installs) records the harness’s session id on the unit each time a session starts
+in its pane, and <code dir="auto">restart</code> relaunches with <code dir="auto">claude --resume &lt;id&gt;</code> or <code dir="auto">codex resume &lt;id&gt;</code>. The ring then
+tells the session to continue its work. If the harness rejects the id, the plain launch command runs
+instead. A cursor unit, a unit with no recorded session, a unit launched through a wrapper command, or
+<code dir="auto">--fresh</code> gets an empty session: it is rebriefed from its brief file. Either way its pending mail is
+still in its inbox. If the new session cannot be opened, the unit is left <code dir="auto">stopped</code>, and running <code dir="auto">restart</code>
+again recovers it. <code dir="auto">restart</code> refuses a unit whose cwd is gone, because that unit needs replacing, and
+an <code dir="auto">exited</code> unit, whose session ended without a <code dir="auto">stop</code>: spawn a new unit, or <a href="#rebind"><code dir="auto">rebind</code></a> a
+session you resumed by hand.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="rebind">rebind</h2><a class="sl-anchor-link" href="#rebind"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “rebind”</span></a></div>
+<div class="expressive-code"><figure class="frame is-terminal not-content"><figcaption class="header"><span class="title"></span><span class="sr-only">Terminal window</span></figcaption><pre data-language="sh"><code><div class="ec-line"><div class="code"><span style="--0:#82AAFF;--1:#3B61B0">npx</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">cyberlegion</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">unit</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">rebind</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">&lt;ref&gt;</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="npx cyberlegion unit rebind <ref>"><div></div></button></div></figure></div>
+<p>Run inside a pane where you started the harness by hand, for example with the harness’s own resume
+flag. <code dir="auto">rebind</code> binds the unit to that pane, so the session is this unit, with its inbox and brief.
+It refuses a pane that another live unit holds, and it refuses a unit that may still be running in
+another pane (stop it first).</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="show">show</h2><a class="sl-anchor-link" href="#show"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “show”</span></a></div>
+<div class="expressive-code"><figure class="frame is-terminal not-content"><figcaption class="header"><span class="title"></span><span class="sr-only">Terminal window</span></figcaption><pre data-language="sh"><code><div class="ec-line"><div class="code"><span style="--0:#82AAFF;--1:#3B61B0">npx</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">cyberlegion</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">unit</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">show</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">&lt;ref&gt;</span><span style="--0:#D6DEEB;--1:#403F53"> [--format </span><span style="--0:#ECC48D;--1:#3B61B0">json]</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="npx cyberlegion unit show <ref> [--format json]"><div></div></button></div></figure></div>
+<p>The read-only runtime view for dashboards and controllers. Output: <code dir="auto">id</code>, <code dir="auto">handle</code>, <code dir="auto">harness</code>,
+<code dir="auto">status</code> (as recorded), <code dir="auto">liveness</code> (probed now), <code dir="auto">activity</code> (read now, see <a href="#activity">Activity</a>), <code dir="auto">pane</code>, <code dir="auto">cwd</code>, <code dir="auto">worktree</code>, <code dir="auto">shared</code> (the
+<a href="#shared-worktree">shared worktree</a>’s root, <code dir="auto">-</code> when none; <code dir="auto">sharedWorktree</code> under <code dir="auto">--format json</code>), <code dir="auto">lastSeen</code> (as
+recorded), and <code dir="auto">controls</code>. <code dir="auto">show</code> writes nothing, so any number of clients can watch and reconnect
+without owning anything, and closing a client leaves every runtime running.</p>
+<table>
+<thead>
+<tr>
+<th><code dir="auto">liveness</code></th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">live</code></td>
+<td>the backend lists the unit’s pane</td>
+</tr>
+<tr>
+<td><code dir="auto">gone</code></td>
+<td>the backend answered, and the pane is not in its list; the recorded status is left as it was</td>
+</tr>
+<tr>
+<td><code dir="auto">unknown</code></td>
+<td>no pane is known, or the backend gave no answer</td>
+</tr>
+<tr>
+<td><code dir="auto">stopped</code> / <code dir="auto">exited</code></td>
+<td>read from the record</td>
+</tr>
+<tr>
+<td><code dir="auto">none</code></td>
+<td>a standing or service record, which has no runtime</td>
+</tr>
+</tbody>
+</table>
+<p><code dir="auto">controls</code> is worked out from the record and the probed liveness. It never comes from a pane’s
+display name. <code dir="auto">focus</code>/<code dir="auto">nudge</code>/<code dir="auto">read</code> appear only when the unit is <code dir="auto">live</code>, and <code dir="auto">clear</code> needs a
+harness with an honest reset. <code dir="auto">stop</code> needs a known pane, <code dir="auto">restart</code> a runtime that is not <code dir="auto">exited</code>, a
+launchable harness, and an existing cwd, and <code dir="auto">rebind</code> a <code dir="auto">stopped</code>, <code dir="auto">exited</code>, or <code dir="auto">gone</code> runtime.</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="activity">Activity</h3><a class="sl-anchor-link" href="#activity"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Activity”</span></a></div>
+<p><code dir="auto">activity</code> says what a unit’s session is doing now. It is read, never recorded, and never guessed.</p>
+<table>
+<thead>
+<tr>
+<th><code dir="auto">activity</code></th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">working</code></td>
+<td>mid-turn</td>
+</tr>
+<tr>
+<td><code dir="auto">idle</code></td>
+<td>waiting for its next prompt</td>
+</tr>
+<tr>
+<td><code dir="auto">blocked</code></td>
+<td>waiting on a person, such as a permission prompt</td>
+</tr>
+<tr>
+<td><code dir="auto">done</code></td>
+<td>finished a turn nobody has looked at yet (herdr’s word)</td>
+</tr>
+<tr>
+<td><code dir="auto">unknown</code></td>
+<td>no source reports the session; never read as <code dir="auto">idle</code></td>
+</tr>
+</tbody>
+</table>
+<p>The harness’s own word comes first. A Claude Code unit is read from Claude’s session file for the
+conversation the unit records (<code dir="auto">$CLAUDE_CONFIG_DIR/sessions/&lt;pid&gt;.json</code>, else
+<code dir="auto">~/.claude/sessions</code>). That works under any multiplexer or none: <code dir="auto">busy</code> reads <code dir="auto">working</code> and
+<code dir="auto">waiting</code> reads <code dir="auto">blocked</code>. A file counts only while its process is the one that wrote it, since
+files outlive their sessions and pids are reused. Then comes herdr’s per-pane agent status, which
+herdr keeps for every harness it integrates with (Claude, Codex, Cursor, Grok). It is matched by the
+unit’s terminal id, so a moved pane still answers. tmux has no agent feed, and Codex, Cursor, and
+Grok write no status of their own, so on tmux or outside a multiplexer those units read <code dir="auto">unknown</code>.</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="backend-recovery">Backend recovery</h3><a class="sl-anchor-link" href="#backend-recovery"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Backend recovery”</span></a></div>
+<table>
+<thead>
+<tr>
+<th>Backend</th>
+<th>stop</th>
+<th>restart</th>
+<th>rebind</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>tmux</td>
+<td>kills the pane, then verifies with the pane list</td>
+<td>opens a fresh window at the unit’s cwd</td>
+<td>from inside a tmux pane</td>
+</tr>
+<tr>
+<td>herdr</td>
+<td>closes the pane, then verifies with the pane list</td>
+<td>opens a fresh workspace or tab at the unit’s cwd</td>
+<td>from inside a herdr pane</td>
+</tr>
+<tr>
+<td>no multiplexer</td>
+<td>no pane to stop; the record is marked stopped</td>
+<td>refused, because no backend can open a session</td>
+<td>refused, because there is no pane to bind</td>
+</tr>
+</tbody>
+</table>
+<p>A claude or codex unit with a recorded conversation resumes it on restart. Every other restart is
+a fresh session plus a rebrief. A unit whose worktree or cwd is gone needs a new unit (<code dir="auto">spawn</code>) and a new brief.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="focus">focus</h2><a class="sl-anchor-link" href="#focus"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “focus”</span></a></div>
+<div class="expressive-code"><figure class="frame is-terminal not-content"><figcaption class="header"><span class="title"></span><span class="sr-only">Terminal window</span></figcaption><pre data-language="sh"><code><div class="ec-line"><div class="code"><span style="--0:#82AAFF;--1:#3B61B0">npx</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">cyberlegion</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">unit</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">focus</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">&lt;ref&gt;</span></div></div><div class="ec-line"><div class="code"><span style="--0:#82AAFF;--1:#3B61B0">npx</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">cyberlegion</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">unit</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">focus</span><span style="--0:#D6DEEB;--1:#403F53"> [--repo </span><span style="--0:#ECC48D;--1:#3B61B0">&lt;name&gt;]</span><span style="--0:#D6DEEB;--1:#403F53"> [--branch </span><span style="--0:#ECC48D;--1:#3B61B0">&lt;name&gt;]</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="npx cyberlegion unit focus <ref>npx cyberlegion unit focus [--repo <name>] [--branch <name>]"><div></div></button></div></figure></div>
+<p>Move input focus to a peer’s session. <code dir="auto">&lt;ref&gt;</code> is a unit id, handle, or worktree branch/CR ref.</p>
+<p>Without a ref, <code dir="auto">--repo</code> and <code dir="auto">--branch</code> pick the unit by its record. <code dir="auto">--branch</code> matches the unit’s
+worktree branch. <code dir="auto">--repo</code> matches the folder name of the worktree’s primary checkout, or of the
+unit’s cwd when it has no worktree. Given together, both must match. Only live units count.</p>
+<ul>
+<li>One match: focus moves to that unit’s pane, and the output names the unit by its id.</li>
+<li>More than one match: the command fails and lists each candidate. It never picks one.</li>
+<li>No match: the command fails and names the selector.</li>
+</ul>
+<p>A ref and a selector together are refused. A caller that starts from an issue or a pull request
+resolves it to a branch first; cyberlegion does no tracker lookup.</p>
+<p>Each focus is recorded in cyber-mux’s jump history, so <code dir="auto">cyber-mux focus --back</code> run in the unit’s
+pane returns to the pane the focus came from. The history lives in <code dir="auto">~/.agents/cyber-mux/jumps.json</code>,
+or under <code dir="auto">$CYBER_MUX_STATE_DIR</code> when that is set.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="nudge">nudge</h2><a class="sl-anchor-link" href="#nudge"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “nudge”</span></a></div>
+<div class="expressive-code"><figure class="frame is-terminal not-content"><figcaption class="header"><span class="title"></span><span class="sr-only">Terminal window</span></figcaption><pre data-language="sh"><code><div class="ec-line"><div class="code"><span style="--0:#82AAFF;--1:#3B61B0">npx</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">cyberlegion</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">unit</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">nudge</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">&lt;ref&gt;</span><span style="--0:#D6DEEB;--1:#403F53"> [--message </span><span style="--0:#ECC48D;--1:#3B61B0">&lt;text&gt;]</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="npx cyberlegion unit nudge <ref> [--message <text>]"><div></div></button></div></figure></div>
+<p>Deliver text as a turn in a peer’s session. <code dir="auto">&lt;ref&gt;</code> is a unit id, handle, or worktree branch/CR
+ref. <code dir="auto">--message &lt;text&gt;</code> is the text the peer receives as its next turn, so it is how you relay a
+decision straight into a peer’s session. Without it, the nudge sends the standard delivery
+doorbell, which tells the peer to check its mail; the message it points at lives in the mailbox.
+See <a href="/cyberlegion/pr-preview/pr-356/concepts/mail-model/">Mail Model</a>.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="read">read</h2><a class="sl-anchor-link" href="#read"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “read”</span></a></div>
+<div class="expressive-code"><figure class="frame is-terminal not-content"><figcaption class="header"><span class="title"></span><span class="sr-only">Terminal window</span></figcaption><pre data-language="sh"><code><div class="ec-line"><div class="code"><span style="--0:#82AAFF;--1:#3B61B0">npx</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">cyberlegion</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">unit</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">read</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">&lt;ref&gt;</span><span style="--0:#D6DEEB;--1:#403F53"> [--lines </span><span style="--0:#ECC48D;--1:#3B61B0">&lt;n&gt;]</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="npx cyberlegion unit read <ref> [--lines <n>]"><div></div></button></div></figure></div>
+<p>Scrape a peer’s session screen. <code dir="auto">--lines &lt;n&gt;</code> caps the trailing lines captured.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="clear">clear</h2><a class="sl-anchor-link" href="#clear"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “clear”</span></a></div>
+<div class="expressive-code"><figure class="frame is-terminal not-content"><figcaption class="header"><span class="title"></span><span class="sr-only">Terminal window</span></figcaption><pre data-language="sh"><code><div class="ec-line"><div class="code"><span style="--0:#82AAFF;--1:#3B61B0">npx</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">cyberlegion</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">unit</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">clear</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">&lt;ref&gt;</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="npx cyberlegion unit clear <ref>"><div></div></button></div></figure></div>
+<p>Reset a warm peer’s context to cold by injecting its own harness’s fresh-context command. Keeps
+the pane/session warm; tears down nothing. Output: <code dir="auto">cleared</code> (ref), <code dir="auto">pane</code>, <code dir="auto">command</code> (the
+injected command).</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="related">Related</h2><a class="sl-anchor-link" href="#related"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Related”</span></a></div>
+<ul>
+<li><a href="/cyberlegion/pr-preview/pr-356/concepts/spine/">The Spine</a>: the agent / unit / pane nouns</li>
+<li><a href="/cyberlegion/pr-preview/pr-356/cli/mail/">CLI: mail</a>: the mailbox every registered unit gets</li>
+<li><a href="/cyberlegion/pr-preview/pr-356/cli/agent/">CLI: agent</a>: the definitions <code dir="auto">--agent</code> resolves</li>
+<li><a href="/cyberlegion/pr-preview/pr-356/skills/legate/">Skill: legate</a>: decides <em>when</em> to spawn or close a unit</li>
+</ul>
+</div><footer class="sl-flex" data-astro-cid-fw6mhlrw><div class="meta sl-flex" data-astro-cid-fw6mhlrw><a href="https://github.com/cyberuni/cyberlegion/edit/main/apps/web/src/content/docs/cli/unit.md" class="sl-flex print:hidden" data-astro-cid-cbljl5qj><svg data-astro-cid-cbljl5qj="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.2em;" data-astro-cid-hchgl6ch><path d="M22 7.24a1 1 0 0 0-.29-.71l-4.24-4.24a1 1 0 0 0-1.1-.22 1 1 0 0 0-.32.22l-2.83 2.83L2.29 16.05a1 1 0 0 0-.29.71V21a1 1 0 0 0 1 1h4.24a1 1 0 0 0 .76-.29l10.87-10.93L21.71 8c.1-.1.17-.2.22-.33a1 1 0 0 0 0-.24v-.14l.07-.05ZM6.83 20H4v-2.83l9.93-9.93 2.83 2.83L6.83 20ZM18.17 8.66l-2.83-2.83 1.42-1.41 2.82 2.82-1.41 1.42Z"/></svg>Edit page</a></div><div class="pagination-links print:hidden" dir="ltr" data-astro-cid-nhtmp5bq><a href="/cyberlegion/pr-preview/pr-356/cli/" rel="prev" data-astro-cid-nhtmp5bq><svg data-astro-cid-nhtmp5bq="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.5rem;" data-astro-cid-hchgl6ch><path d="M17 11H9.41l3.3-3.29a1.004 1.004 0 1 0-1.42-1.42l-5 5a1 1 0 0 0-.21.33 1 1 0 0 0 0 .76 1 1 0 0 0 .21.33l5 5a1.002 1.002 0 0 0 1.639-.325 1 1 0 0 0-.219-1.095L9.41 13H17a1 1 0 0 0 0-2Z"/></svg><span data-astro-cid-nhtmp5bq>Previous<br data-astro-cid-nhtmp5bq><span class="link-title" data-astro-cid-nhtmp5bq>Overview</span></span></a><a href="/cyberlegion/pr-preview/pr-356/cli/project/" rel="next" data-astro-cid-nhtmp5bq><svg data-astro-cid-nhtmp5bq="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.5rem;" data-astro-cid-hchgl6ch><path d="M17.92 11.62a1.001 1.001 0 0 0-.21-.33l-5-5a1.003 1.003 0 1 0-1.42 1.42l3.3 3.29H7a1 1 0 0 0 0 2h7.59l-3.3 3.29a1.002 1.002 0 0 0 .325 1.639 1 1 0 0 0 1.095-.219l5-5a1 1 0 0 0 .21-.33 1 1 0 0 0 0-.76Z"/></svg><span data-astro-cid-nhtmp5bq>Next<br data-astro-cid-nhtmp5bq><span class="link-title" data-astro-cid-nhtmp5bq>project</span></span></a></div></footer></div></div></main></div></div></div></div></body></html>
