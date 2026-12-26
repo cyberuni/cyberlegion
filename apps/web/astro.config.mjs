@@ -1,9 +1,11 @@
 import starlight from '@astrojs/starlight'
 import { defineConfig } from 'astro/config'
+import { previewBase } from './scripts/preview-base.mjs'
 
 export default defineConfig({
 	site: 'https://cyberuni.github.io',
-	base: '/cyberlegion',
+	// A PR preview builds under its own base, passed in SITE_BASE. The main deploy sets none.
+	base: process.env.SITE_BASE ?? '/cyberlegion',
 	integrations: [
 		starlight({
 			title: 'cyberlegion',
@@ -63,5 +65,6 @@ export default defineConfig({
 				baseUrl: 'https://github.com/cyberuni/cyberlegion/edit/main/apps/web/',
 			},
 		}),
+		previewBase(),
 	],
 })

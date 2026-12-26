@@ -13,7 +13,7 @@ async function docPages(): Promise<string[]> {
 
 async function base(): Promise<string> {
 	const config = await readFile(join(webRoot, 'astro.config.mjs'), 'utf8')
-	const found = config.match(/base:\s*'([^']+)'/)
+	const found = config.match(/base:\s*(?:process\.env\.SITE_BASE \?\? )?'([^']+)'/)
 	if (!found) throw new Error('astro.config.mjs declares no base')
 	return found[1]
 }
