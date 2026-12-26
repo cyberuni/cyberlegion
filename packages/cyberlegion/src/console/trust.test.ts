@@ -16,6 +16,21 @@ const CLAUDE_PROMPT = (focus: 'no' | 'yes') => `
  ${focus === 'yes' ? '❯' : ' '} Yes, I trust this folder
  Enter to confirm · Esc to cancel`
 
+// Claude Code 2.1.358, captured from a real tmux pane. A repository root and a folder outside any
+// repository say "folder"; a linked worktree or a subfolder says "repository".
+const CLAUDE_CURRENT = (focus: 'no' | 'yes', opened: 'worktree' | 'folder') => `
+────────────────────────────────────────────────────────────────────────────────
+ ${opened === 'worktree' ? 'Trust this repository?' : 'Trust this folder?'}
+
+ /tmp/t354/repo
+${opened === 'worktree' ? ' Opened from /tmp/t354/repo.wt\n' : ''}
+ Files here can run code without asking. Learn more
+
+ ${focus === 'no' ? '❯' : ' '} No, exit
+ ${focus === 'yes' ? '❯' : ' '} Yes, I trust this ${opened === 'worktree' ? 'repository' : 'folder'}
+
+ enter to confirm · esc to cancel`
+
 const CODEX_PROMPT = (focus: 1 | 2) => `
 > You are in /work/repo.worktrees/legion-abc123
   Do you trust the contents of this directory? Working with untrusted contents comes with higher risk of prompt injection. Trusting the
@@ -65,7 +80,8 @@ function fakePane(frames: Array<string | ((pressed: string[]) => string)>) {
 }
 
 /** A Claude pane that draws its trust prompt, moves focus on Down, and clears on Enter only from "Yes". */
-function claudeTrustPane(opts: { ignoreFirstDown?: boolean } = {}) {
+function claudeTrustPane(opts: { ignoreFirstDown?: boolean; prompt?: (focus: 'no' | 'yes') => string } = {}) {
+	const prompt = opts.prompt ?? CLAUDE_PROMPT
 	let downs = 0
 	let focus: 'no' | 'yes' = 'no'
 	let trusted = false
@@ -86,7 +102,7 @@ function claudeTrustPane(opts: { ignoreFirstDown?: boolean } = {}) {
 				}
 			}
 			if (exited) return '$ '
-			return trusted ? READY : CLAUDE_PROMPT(focus)
+			return trusted ? READY : prompt(focus)
 		},
 	])
 }
@@ -117,6 +133,13 @@ describe('spec:cyberlegion/unit/lifecycle spawn answers the folder-trust prompt'
 
 	it("a worktree spawn accepts the harness's folder-trust prompt, then rings the first turn", async () => {
 		const pane = claudeTrustPane()
+		const res = await answerTrustPrompt(pane.adapter, exec, target, { ...input, policy: 'accept' }, noSleep)
+		expect(res.state).toBe('accepted')
+		expect(pane.pressed).toEqual(['Down', 'Enter'])
+	})
+
+	it.each(['worktree', 'folder'] as const)("accepts Claude Code's current prompt, opened from a %s", async (opened) => {
+		const pane = claudeTrustPane({ prompt: (focus) => CLAUDE_CURRENT(focus, opened) })
 		const res = await answerTrustPrompt(pane.adapter, exec, target, { ...input, policy: 'accept' }, noSleep)
 		expect(res.state).toBe('accepted')
 		expect(pane.pressed).toEqual(['Down', 'Enter'])

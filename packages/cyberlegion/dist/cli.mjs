@@ -13505,20 +13505,25 @@ async function wakeSpawn(getAdapter, exec, input, nudgeOpts = SPAWN_NUDGE_OPTS, 
 // src/console/trust.ts
 /**
 * Each harness's folder-trust prompt, as it draws it, and the keys that accept it. Read from Claude
-* Code 2.1.286, Codex 0.153.4 (and its newer "Trust this folder?" wording), and cursor-agent
+* Code 2.1.286 and 2.1.358 (which says "repository" instead of "folder" from a worktree or a
+* subfolder), Codex 0.153.4 (and its newer "Trust this folder?" wording), and cursor-agent
 * 2026.09.26, each opened in a real tmux pane on a folder it did not trust.
 *
 * Claude Code lists "No, exit" first and focuses it, so a bare Enter quits the harness. Its accept is
-* therefore Down, a check that the screen shows "Yes, I trust this folder" selected, and only then
+* therefore Down, a check that the screen shows its "Yes, I trust this …" option selected, and only then
 * Enter. Codex highlights its first option on `1` and confirms on Enter. cursor-agent takes `a`
 * directly.
 */
 const TRUST_PROMPTS = {
 	claude: {
-		markers: [["Quick safety check", "Yes, I trust this folder"]],
+		markers: [
+			["Quick safety check", "Yes, I trust this folder"],
+			["Trust this folder?", "Yes, I trust this folder"],
+			["Trust this repository?", "Yes, I trust this repository"]
+		],
 		accept: [{
 			keys: ["Down"],
-			until: /❯\s*Yes, I trust this folder/
+			until: /❯\s*Yes, I trust this (?:folder|repository)/
 		}, { keys: ["Enter"] }]
 	},
 	codex: {
