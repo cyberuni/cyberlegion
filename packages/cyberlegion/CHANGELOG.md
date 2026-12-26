@@ -1,5 +1,21 @@
 # cyberlegion
 
+## 2.5.0
+
+### Minor Changes
+
+- 41f90f5: `unit prune` now releases a worktree lease whose holder (`cyberlegion:<id>`) has no unit record, including locks written under the old `@cyberuni/agent-harness` tag, once the worktree is clean, its work has landed, and no session works inside. A lease it keeps is listed with the reason. The `pruned` list gains `worktree` and `reason` columns, and `--dry-run` reports such a lease as `prune`. New export: `releaseOrphanLeases`.
+
+### Patch Changes
+
+- 671172a: `unit spawn` accepts Claude Code's reworded trust prompt ("Trust this folder?" and "Trust this repository?"), so a worktree spawn into a repository Claude Code does not trust yet starts the agent again.
+- 1d6c051: Update runtime dependencies.
+- c556e57: Update runtime dependencies.
+- ea03649: Update runtime dependencies.
+- c3579c2: Update runtime dependencies.
+- 9d97c9c: Update runtime dependencies.
+- 671172a: `unit spawn` no longer types its first message into a trust dialog it does not recognize, or into the shell of a harness that exited. It rings nothing, exits non-zero, and says what a person must do. The launch line now ends with an echo that marks the exit.
+
 ## 2.4.0
 
 ### Minor Changes
