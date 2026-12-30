@@ -39,7 +39,7 @@ function git(cwd: string, ...args: string[]): string {
 }
 
 function commit(cwd: string, message: string): void {
-	git(cwd, '-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '--allow-empty', '-m', message)
+	git(cwd, 'commit', '-q', '--allow-empty', '-m', message)
 }
 
 /** The tmux panes the fake backend lists; git runs for real. */

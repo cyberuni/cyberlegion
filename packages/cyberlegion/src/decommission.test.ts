@@ -502,7 +502,7 @@ function makeRepo(tmp: string, name: string): string {
 	git('init', '-q', '-b', 'main')
 	writeFileSync(join(repo, 'file.txt'), 'one\n')
 	git('add', 'file.txt')
-	git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'init')
+	git('commit', '-q', '-m', 'init')
 	return repo
 }
 

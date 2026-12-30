@@ -24,7 +24,7 @@ function git(cwd: string, ...args: string[]): void {
 }
 
 function commit(cwd: string, message: string): void {
-	git(cwd, '-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '--allow-empty', '-m', message)
+	git(cwd, 'commit', '-q', '--allow-empty', '-m', message)
 }
 
 /** A linked worktree of the repository on its own branch, cut from main's tip. */

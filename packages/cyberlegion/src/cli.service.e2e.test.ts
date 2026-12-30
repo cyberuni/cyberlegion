@@ -140,7 +140,7 @@ describe('spec:cyberlegion/service/lease — CLI', () => {
 		const linked = join(base, 'beta.worktrees', 'w1')
 		mkdirSync(dir)
 		execFileSync('git', ['init', '-q', '-b', 'main'], { cwd: dir })
-		execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '--allow-empty', '-m', 'i'], {
+		execFileSync('git', ['commit', '-q', '--allow-empty', '-m', 'i'], {
 			cwd: dir,
 		})
 		execFileSync('git', ['worktree', 'add', '-q', '-b', 'w1', linked], { cwd: dir })

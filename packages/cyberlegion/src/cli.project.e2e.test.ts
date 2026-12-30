@@ -27,7 +27,7 @@ function git(cwd: string, ...args: string[]): void {
 function repo(path: string): string {
 	mkdirSync(path, { recursive: true })
 	git(path, 'init', '-q', '-b', 'main')
-	git(path, '-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '--allow-empty', '-m', 'init')
+	git(path, 'commit', '-q', '--allow-empty', '-m', 'init')
 	return path
 }
 
