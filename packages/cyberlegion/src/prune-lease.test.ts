@@ -29,7 +29,7 @@ function git(cwd: string, ...args: string[]): string {
 }
 
 function commit(cwd: string, message: string): void {
-	git(cwd, '-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '--allow-empty', '-m', message)
+	git(cwd, 'commit', '-q', '--allow-empty', '-m', message)
 }
 
 /** A unit whose worktree spawn acquired from the worktree library, so it holds a lease on it. */

@@ -21,7 +21,7 @@ function git(cwd: string, ...args: string[]): void {
 function repo(path: string): string {
 	mkdirSync(path, { recursive: true })
 	git(path, 'init', '-q', '-b', 'main')
-	git(path, '-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '--allow-empty', '-m', 'init')
+	git(path, 'commit', '-q', '--allow-empty', '-m', 'init')
 	return path
 }
 
@@ -98,7 +98,7 @@ describe('spec:cyberlegion/project — a stable project reference', () => {
 		execFileSync('git', ['init', '-q', '-b', 'main', '--separate-git-dir', join(base, 'store', 'app.git'), work], {
 			stdio: 'ignore',
 		})
-		git(work, '-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '--allow-empty', '-m', 'init')
+		git(work, 'commit', '-q', '--allow-empty', '-m', 'init')
 		const linked = join(base, 'app.worktrees', 'w1')
 		git(work, 'worktree', 'add', '-q', '-b', 'w1', linked)
 
@@ -119,7 +119,7 @@ describe('spec:cyberlegion/project — a stable project reference', () => {
 		execFileSync('git', ['init', '-q', '-b', 'main', '--separate-git-dir', join(base, 'store', 'app.git'), work], {
 			stdio: 'ignore',
 		})
-		git(work, '-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '--allow-empty', '-m', 'init')
+		git(work, 'commit', '-q', '--allow-empty', '-m', 'init')
 		const linked = join(base, 'app.worktrees', 'w1')
 		git(work, 'worktree', 'add', '-q', '-b', 'w1', linked)
 

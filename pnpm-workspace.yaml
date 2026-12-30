@@ -23,3 +23,5 @@ minimumReleaseAgeExclude:
   - astro@7.2.8
   # Renovate security update: smol-toml@1.9.0
   - smol-toml@1.9.0
+  # min-release-age: exempt @repobuddy/vitest@3.1.0 until 2026-12-31T03:00:00Z
+  - '@repobuddy/vitest@3.1.0'

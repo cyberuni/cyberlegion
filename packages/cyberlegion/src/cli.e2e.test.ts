@@ -171,8 +171,7 @@ describe('spec:cyberlegion/unit', () => {
 		it('prune keeps the last sharer of a worktree with unlanded work and deletes the last sharer of one whose work landed', () => {
 			const repo = mkdtempSync(join(tmpdir(), 'cl-repo-'))
 			const git = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, stdio: 'ignore' })
-			const commit = (cwd: string, m: string) =>
-				git(cwd, '-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '--allow-empty', '-m', m)
+			const commit = (cwd: string, m: string) => git(cwd, 'commit', '-q', '--allow-empty', '-m', m)
 			git(repo, 'init', '-q', '-b', 'main')
 			commit(repo, 'init')
 			const unlanded = `${repo}.unlanded`
@@ -266,7 +265,7 @@ describe('spec:cyberlegion/unit', () => {
 			const repo = mkdtempSync(join(tmpdir(), 'cl-repo-'))
 			const git = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8' })
 			git(repo, 'init', '-q', '-b', 'main')
-			git(repo, '-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '--allow-empty', '-m', 'init')
+			git(repo, 'commit', '-q', '--allow-empty', '-m', 'init')
 			const lease = await acquire({ primaryRoot: repo, holder: 'cyberlegion:done1', branch: 'done1' })
 			const lockFile = join(git(lease.worktree, 'rev-parse', '--path-format=absolute', '--git-dir').trim(), 'locked')
 			const store = new FileStore(space)
@@ -299,7 +298,7 @@ describe('spec:cyberlegion/unit', () => {
 			const repo = mkdtempSync(join(tmpdir(), 'cl-repo-'))
 			const git = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8' })
 			git(repo, 'init', '-q', '-b', 'main')
-			git(repo, '-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '--allow-empty', '-m', 'init')
+			git(repo, 'commit', '-q', '--allow-empty', '-m', 'init')
 			const lease = await acquire({ primaryRoot: repo, holder: 'cyberlegion:nobody1', branch: 'nobody1' })
 			const lockFile = join(git(lease.worktree, 'rev-parse', '--path-format=absolute', '--git-dir').trim(), 'locked')
 			const taken = new Date(Date.now() - 60 * 60 * 1000)
@@ -800,8 +799,6 @@ describe('spec:cyberlegion/unit/lifecycle — --task - reads the brief from stdi
 		mkdirSync(repo, { recursive: true })
 		const git = (...args: string[]) => execFileSync('git', args, { cwd: repo, stdio: 'ignore' })
 		git('init', '-q', '.')
-		git('config', 'user.email', 'unit@cyberlegion.test')
-		git('config', 'user.name', 'cyberlegion test')
 		git('commit', '-q', '--allow-empty', '-m', 'init')
 		const binDir = join(container, 'bin')
 		mkdirSync(binDir, { recursive: true })

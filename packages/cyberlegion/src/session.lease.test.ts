@@ -44,7 +44,7 @@ beforeEach(() => {
 	git('init', '-q', '-b', 'main')
 	writeFileSync(join(repo, 'file.txt'), 'one\n')
 	git('add', 'file.txt')
-	git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'init')
+	git('commit', '-q', '-m', 'init')
 	store = new FileStore(join(tmp, 'hub'))
 	ctx = { store, env: { TMUX: 't' }, exec: execIn(repo), now: () => 1 }
 })
