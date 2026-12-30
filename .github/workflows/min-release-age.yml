@@ -1,7 +1,8 @@
 name: min-release-age
 
-# Removes minimum-release-age lifts whose window has passed and opens a PR.
-# Only lines carrying a `# min-release-age: lift … until …` marker are touched.
+# Removes minimum-release-age exemptions whose window has passed and opens a PR.
+# Fallback for repos without the repobuddy GitHub App.
+# Only lines carrying a `# min-release-age: exempt … until …` marker (or an older `lift` one) are touched.
 
 on:
   schedule:
@@ -11,6 +12,7 @@ on:
 permissions:
   contents: write
   pull-requests: write
+  actions: write # approve the restore PR's held runs
 
 concurrency:
   group: min-release-age
@@ -20,16 +22,16 @@ jobs:
   restore:
     runs-on: ubuntu-latest
     env:
-      # A PR opened with GITHUB_TOKEN does not trigger CI. Set this secret to a
-      # GitHub App or fine-grained token so the restore PR runs required checks.
-      GH_TOKEN: ${{ secrets.MIN_RELEASE_AGE_TOKEN || github.token }}
+      # GitHub creates the CI runs of a PR opened with GITHUB_TOKEN but holds them as
+      # `action_required`. The last step approves them, so no stored secret is needed.
+      GH_TOKEN: ${{ github.token }}
       BRANCH: chore/min-release-age-restore
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           token: ${{ env.GH_TOKEN }}
 
-      - name: Remove expired lifts
+      - name: Remove expired exemptions
         id: restore
         run: node .github/scripts/min-release-age.mjs restore --github-output
 
@@ -48,3 +50,40 @@ jobs:
           else
             gh pr create --head "$BRANCH" --title 'chore: restore minimum release age' --body "$BODY"
           fi
+
+      # Mirrors "Approve the version packages PR's pending runs" in
+      # repobuddy/.github pnpm-release-changeset-oidc.yml. A failed approval only warns.
+      - name: Approve the restore PR's pending runs
+        if: steps.restore.outputs.removed != '0'
+        run: |
+          sha=$(git rev-parse HEAD)
+          list() {
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs?branch=$BRANCH&head_sha=$sha&per_page=100" \
+              --jq '.workflow_runs[] | select(.conclusion == "action_required" or .status == "action_required" or .status == "waiting") | .id'
+          }
+          # GitHub creates the PR's runs a few seconds after the push. Poll for up to
+          # about 60s, then list once more to catch workflows created a beat later.
+          ids=""
+          for _ in $(seq 1 12); do
+            if ! ids=$(list 2>&1); then
+              echo "$ids"
+              echo "::warning::Could not list the runs on $BRANCH, so they stay pending. Approve them from the Actions tab."
+              exit 0
+            fi
+            [ -n "$ids" ] && break
+            sleep 5
+          done
+          sleep 5
+          if more=$(list 2>/dev/null); then ids=$more; fi
+          if [ -z "$ids" ]; then
+            echo "::warning::No runs on $BRANCH at $sha were waiting for approval after 60s. If the restore PR is blocked, approve its runs from the Actions tab."
+            exit 0
+          fi
+          for id in $ids; do
+            if out=$(gh api -X POST "repos/$GITHUB_REPOSITORY/actions/runs/$id/approve" 2>&1); then
+              echo "Approved run $id"
+            else
+              echo "$out"
+              echo "::warning::Could not approve run $id, so the restore PR stays blocked. Approve it from the Actions tab."
+            fi
+          done
