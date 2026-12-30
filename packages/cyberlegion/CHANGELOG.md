@@ -1,5 +1,15 @@
 # cyberlegion
 
+## 2.5.1
+
+### Patch Changes
+
+- 948e545: Update runtime dependencies.
+- c65ae51: Update runtime dependencies.
+- da808ea: Update runtime dependencies.
+- 58dfaa8: Update runtime dependencies.
+- b4bcd8a: Update runtime dependencies.
+
 ## 2.5.0
 
 ### Minor Changes
