@@ -2957,7 +2957,7 @@ function useColor() {
 	if (process$1.env.FORCE_COLOR || process$1.env.CLICOLOR_FORCE !== void 0) return true;
 }
 new Command();
-// ../../node_modules/.pnpm/cyber-mux@0.13.0/node_modules/cyber-mux/dist/exec-Bmdcg_T7.mjs
+// ../../node_modules/.pnpm/cyber-mux@0.14.0/node_modules/cyber-mux/dist/exec-748946b7.mjs
 const nodeExec$1 = (cmd, args) => {
 	try {
 		const out = execFileSync(cmd, args, {
@@ -4159,7 +4159,7 @@ function writeJsonFile(path, value, options = {}) {
 		warnings
 	};
 }
-// ../../node_modules/.pnpm/cyber-mux@0.13.0/node_modules/cyber-mux/dist/backend-zYJ536sk.mjs
+// ../../node_modules/.pnpm/cyber-mux@0.14.0/node_modules/cyber-mux/dist/backend-b1389f98.mjs
 const KNOWN_MUX = [
 	"tmux",
 	"rmux",
@@ -4500,6 +4500,24 @@ function recordJump(muxName, target, ctx) {
 	};
 	save(ctx.store, file);
 }
+/**
+* Set (or clear) the one-shot marker for a move about to be made. It is written BEFORE the backend
+* focus, because a focus-change hook can fire the moment the view moves: with the marker already in
+* place, the hook's `recordOnly` finds it whether it runs before or after this process writes its own
+* link, so the move is recorded once. Best-effort; returns whether the marker was written.
+*/
+function markMove(muxName, marker, ctx) {
+	try {
+		const file = load$1(ctx.store);
+		const history = historyOf(file, jumpServer(muxName, ctx.env));
+		history.back = marker;
+		if (marker == null && Object.keys(history.links).length === 0) file.servers = file.servers.filter((x) => x !== history);
+		save(ctx.store, file);
+		return true;
+	} catch {
+		return false;
+	}
+}
 /** Each wrapped adapter's unwrapped original, so a focus can run without being recorded (back). */
 const unwrapped = /* @__PURE__ */ new WeakMap();
 /** The adapter's focus without the recording `withJumpHistory` adds. */
@@ -4511,7 +4529,18 @@ function rawFocus(adapter) {
 * write never fails the focus: the view already moved, and reporting failure would be false.
 */
 function focusAndRecord(adapter, exec, target, ctx) {
-	rawFocus(adapter)(exec, target);
+	const self = currentPane(ctx.env);
+	const marker = self && self.mux === adapter.name && self.pane !== target.id ? {
+		from: self.pane,
+		to: target.id
+	} : void 0;
+	const marked = marker != null && markMove(adapter.name, marker, ctx);
+	try {
+		rawFocus(adapter)(exec, target);
+	} catch (err) {
+		if (marked) markMove(adapter.name, void 0, ctx);
+		throw err;
+	}
 	try {
 		recordJump(adapter.name, target, ctx);
 	} catch {}
@@ -6086,6 +6115,11 @@ const herdrMuxAdapter = withJumpHistory({
 		return parseWaitOutput(out);
 	},
 	focus(exec, target) {
+		if (exec(process.execPath, [
+			"-e",
+			HERDR_FOCUS_SCRIPT,
+			target.id
+		]) !== null) return;
 		const { workspaceId, tabId } = parsePaneLocation$2(exec("herdr", [
 			"pane",
 			"get",
@@ -6632,6 +6666,32 @@ function parseWaitOutput(out) {
 		...line != null ? { matchedLine: line } : {}
 	};
 }
+/**
+* One-shot socket client for `pane.focus`, run as `node -e <script> <paneId>`. Resolves the socket the
+* way the herdr CLI does without `--session` (`HERDR_SOCKET_PATH`, then `HERDR_SESSION`, then the
+* default session, under `$XDG_CONFIG_HOME/herdr` or `~/.config/herdr`), sends one request, and exits 0 only on a `result` envelope — an `error` envelope,
+* a refused connection, or silence for 5s exits 1 so `Exec` reports null.
+*/
+const HERDR_FOCUS_SCRIPT = `
+const net = require('node:net'), os = require('node:os'), path = require('node:path')
+const dir = path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'), 'herdr')
+const sock = process.env.HERDR_SOCKET_PATH ||
+	(process.env.HERDR_SESSION ? path.join(dir, 'sessions', process.env.HERDR_SESSION, 'herdr.sock') : path.join(dir, 'herdr.sock'))
+const c = net.connect(sock)
+let buf = ''
+const fail = (m) => { process.stderr.write(m + '\\n'); process.exit(1) }
+setTimeout(() => fail('timed out waiting for herdr'), 5000)
+c.on('error', (e) => fail(String(e.message)))
+c.on('connect', () => c.write(JSON.stringify({ id: 'cyber-mux:focus', method: 'pane.focus', params: { pane_id: process.argv[1] } }) + '\\n'))
+c.on('data', (d) => {
+	buf += d
+	const i = buf.indexOf('\\n')
+	if (i < 0) return
+	const r = JSON.parse(buf.slice(0, i))
+	if (r.result) process.exit(0)
+	fail(r.error ? r.error.code + ': ' + r.error.message : 'unexpected response')
+})
+`;
 /**
 * The pane's workspace and tab, or a throw — so `focus` never issues a workspace/tab switch against a
 * pane it couldn't actually resolve.
@@ -11418,7 +11478,7 @@ async function exists(path) {
 		return false;
 	}
 }
-// ../../node_modules/.pnpm/cyber-mux@0.13.0/node_modules/cyber-mux/dist/worktree.mjs
+// ../../node_modules/.pnpm/cyber-mux@0.14.0/node_modules/cyber-mux/dist/worktree.mjs
 /**
 * This module's own refusals and failures — plain cyber-mux prose, never a dependency's raw words.
 * `reportWorktreeFailure` (`cli.ts`) forwards a `WorktreeGitError`'s message onto stdout verbatim
