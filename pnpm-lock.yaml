@@ -201,8 +201,8 @@ importers:
         specifier: ^2.3.1
         version: 2.7.0(@biomejs/biome@2.6.11)
       cyber-sdd:
-        specifier: 0.8.1
-        version: 0.8.1
+        specifier: 0.11.0
+        version: 0.11.0(js-yaml@4.3.3)
       husky:
         specifier: ^9.1.7
         version: 9.1.7
@@ -236,10 +236,10 @@ importers:
     dependencies:
       cyber-agentkit:
         specifier: ^2.28.0
-        version: 2.29.0
+        version: 2.29.0(clibuilder@12.4.1(js-yaml@4.3.3))
       cyber-mux:
         specifier: 0.13.0
-        version: 0.13.0
+        version: 0.13.0(clibuilder@12.4.1(js-yaml@4.3.3))
     devDependencies:
       '@repobuddy/vitest':
         specifier: ^3.1.0
@@ -1587,6 +1587,9 @@ packages:
   '@standard-schema/spec@1.1.0':
     resolution: {integrity: sha512-l2aFy5jALhniG5HgqrD6jXLi/rUWrKvqN/qJx6yoJsgKhblVd+iqqU4RCXavm/jPityDo5TCvKMnpjKnOriy0w==}
 
+  '@toon-format/toon@4.4.0':
+    resolution: {integrity: sha512-A6UcsVoWbNdhdLNhJbe6JpRlocmf/DZGG57fur3bd8oQtsjBaKWo2hHbOU2zTuy+byUmLIOyP1xJeitopCZzpQ==}
+
   '@turbo/darwin-64@2.11.17':
     resolution: {integrity: sha512-MpAFeWLH3DSXtT/N47Ix8LceqMuFXiPc9PBkRSu7vcx+0rUcQwzWP0SOfhxeceKxcoyT15H4LTxKb8JCwtrE8Q==}
     cpu: [x64]
@@ -1862,6 +1865,10 @@ packages:
   argparse@2.0.1:
     resolution: {integrity: sha512-8+9WqebbFzpX9OR+Wa6O29asIogeRMzcGtAINdpMHHyAg10f05aSFVBbcEqGf/PXw1EjAZ+q2/bEBg3DvurK3Q==}
 
+  args-minus@0.2.3:
+    resolution: {integrity: sha512-OHtJ3DCR44+Yx5XDhXBuA9sYaVEQHek9cz4HplpjeTOCoQ0gMHgLeacyOHAj4tI1qG9jQh/0xkUSKezzUQUsug==}
+    engines: {node: '>=20'}
+
   argue-cli@3.2.1:
     resolution: {integrity: sha512-h8QG03KSAympQnbZe0k5h/mnQCCkoKO9rVQ0L+F99+NNTV4vm18Lq70WwIKE0aLN3mM1EUf42l960bl6Dd0jOw==}
     engines: {node: '>=22'}
@@ -1943,6 +1950,15 @@ packages:
   ci-info@4.5.0:
     resolution: {integrity: sha512-d1uM8k5UZEyPza1n/MG3ko8nKupKN0KJpFsipgPcgaCCvV+IqIfJ+NzTjetlLM+UcXZx3+cLrNr76+eAO7G1Mw==}
     engines: {node: '>=8'}
+
+  clibuilder@12.4.1:
+    resolution: {integrity: sha512-/4HCLw0/fPR5XyFESDXZekfEQRqQWKXKAklJ4cMQraEjkHqPjYdAyb5PmoYaTO3DPeoGdoHyR3YKzJx0rJCDcw==}
+    engines: {node: '>= 20.19'}
+    peerDependencies:
+      js-yaml: ^4.1.0
+    peerDependenciesMeta:
+      js-yaml:
+        optional: true
 
   cliui@9.0.1:
     resolution: {integrity: sha512-k7ndgKhwoQveBL+/1tqGJYNz097I7WOvwbmmU2AR5+magtbjPWQTS1C5vzGkBC8Ym8UWRzfKUzUUqFLypY4Q+w==}
@@ -2031,6 +2047,16 @@ packages:
       clibuilder:
         optional: true
 
+  cyber-agentkit@3.8.1:
+    resolution: {integrity: sha512-P4IaBvKAvDLVvhykhcqj3jgVtasJ3Kh8p4aVug6ItXSjNVe9VhV2PCthxEVzgxh/xEGUI9DDl8MrAk5KiX1oKg==}
+    engines: {node: ^22.12 || >=24}
+    hasBin: true
+    peerDependencies:
+      clibuilder: ^12.2.0
+    peerDependenciesMeta:
+      clibuilder:
+        optional: true
+
   cyber-mux@0.13.0:
     resolution: {integrity: sha512-rN2f6S/vd2luI3kt7JgUfSzKaV/Yf/7JdH/GanfJ/QlcHhK8gtekSrPf8zIHgRojHNfmlMCpoH7eLRRlVroh6g==}
     engines: {node: '>=22'}
@@ -2041,8 +2067,8 @@ packages:
       clibuilder:
         optional: true
 
-  cyber-sdd@0.8.1:
-    resolution: {integrity: sha512-mPzD/gMJfPUSfH6vomln+aLDWmYgMS3xdx5eDU3ECD/HzPneD9KzPh+FCkVNWrD0wM3SXpxHa3tdUWhky8Pe5Q==}
+  cyber-sdd@0.11.0:
+    resolution: {integrity: sha512-tpvU8NSXwpTq+qQGvlEdImg6GgK+zoYkNUxKbS+cEK2rBA2Jjmte/+5eRGOTY6fb/ZBPYIZMtCKkZW0JyejZJg==}
     engines: {node: '>=22.11'}
     hasBin: true
 
@@ -2376,6 +2402,9 @@ packages:
 
   jju@1.4.0:
     resolution: {integrity: sha512-8wb9Yw966OSxApiCt0K3yNJL8pnNeIv+OEq2YMidz4FKP6nonSRoOXc80iXY4JaN2FC11B9qsNmDsm+ZOfMROA==}
+
+  js-tokens@10.0.3:
+    resolution: {integrity: sha512-hnxC4JqFGFv1VxK/R5b7j+0IrrwQlaGkMk/QDe6Ft3J58/5EPrsIMuvjwoxGwtemG98IKH0XtgE1nBOxfImggA==}
 
   js-tokens@4.0.0:
     resolution: {integrity: sha512-RdJUflcE3cUzKiMqQgsCu06FPu9UdIJO0beYbPhHN4k6apgJtifcoCtT9bcxOpYBtpD2kCM6Sbzg4CausW/PKQ==}
@@ -4356,6 +4385,8 @@ snapshots:
 
   '@standard-schema/spec@1.1.0': {}
 
+  '@toon-format/toon@4.4.0': {}
+
   '@turbo/darwin-64@2.11.17':
     optional: true
 
@@ -4553,6 +4584,8 @@ snapshots:
 
   argparse@2.0.1: {}
 
+  args-minus@0.2.3: {}
+
   argue-cli@3.2.1: {}
 
   aria-query@5.3.2: {}
@@ -4702,6 +4735,13 @@ snapshots:
 
   ci-info@4.5.0: {}
 
+  clibuilder@12.4.1(js-yaml@4.3.3):
+    dependencies:
+      '@toon-format/toon': 4.4.0
+      args-minus: 0.2.3
+    optionalDependencies:
+      js-yaml: 4.3.3
+
   cliui@9.0.1:
     dependencies:
       string-width: 7.2.0
@@ -4774,13 +4814,28 @@ snapshots:
     dependencies:
       css-tree: 2.2.1
 
-  cyber-agentkit@2.29.0: {}
+  cyber-agentkit@2.29.0(clibuilder@12.4.1(js-yaml@4.3.3)):
+    optionalDependencies:
+      clibuilder: 12.4.1(js-yaml@4.3.3)
 
-  cyber-mux@0.13.0:
+  cyber-agentkit@3.8.1(clibuilder@12.4.1(js-yaml@4.3.3)):
+    optionalDependencies:
+      clibuilder: 12.4.1(js-yaml@4.3.3)
+
+  cyber-mux@0.13.0(clibuilder@12.4.1(js-yaml@4.3.3)):
     dependencies:
-      cyber-agentkit: 2.29.0
+      cyber-agentkit: 2.29.0(clibuilder@12.4.1(js-yaml@4.3.3))
+    optionalDependencies:
+      clibuilder: 12.4.1(js-yaml@4.3.3)
 
-  cyber-sdd@0.8.1: {}
+  cyber-sdd@0.11.0(js-yaml@4.3.3):
+    dependencies:
+      clibuilder: 12.4.1(js-yaml@4.3.3)
+      cyber-agentkit: 3.8.1(clibuilder@12.4.1(js-yaml@4.3.3))
+      js-tokens: 10.0.3
+      yaml: 2.9.1
+    transitivePeerDependencies:
+      - js-yaml
 
   cynapse@0.1.0:
     dependencies:
@@ -5135,6 +5190,8 @@ snapshots:
   jiti@2.7.0: {}
 
   jju@1.4.0: {}
+
+  js-tokens@10.0.3: {}
 
   js-tokens@4.0.0: {}
 
