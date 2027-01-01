@@ -1,5 +1,12 @@
 # cyberlegion
 
+## 2.5.2
+
+### Patch Changes
+
+- d3651d0: Update runtime dependencies.
+- 9501d4c: Update runtime dependencies.
+
 ## 2.5.1
 
 ### Patch Changes
